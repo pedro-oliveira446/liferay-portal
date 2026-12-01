@@ -141,7 +141,7 @@ export default function ViewVersionHistoryFDSPropsTransformer({
 				event?.preventDefault();
 
 				Liferay.fire('addToLaunch', {
-					className: additionalProps.className,
+					className: additionalProps.entryClassName,
 					classPK: additionalProps.classPK,
 					classVersion: String(
 						itemData.systemProperties.version.number

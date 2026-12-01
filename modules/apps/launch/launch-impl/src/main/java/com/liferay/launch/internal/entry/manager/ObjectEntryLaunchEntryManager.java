@@ -21,15 +21,17 @@ import com.liferay.object.util.comparator.ObjectEntryVersionVersionComparator;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactory;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 
 import java.io.Serializable;
@@ -248,6 +250,20 @@ public class ObjectEntryLaunchEntryManager implements LaunchEntryManager {
 		return objectEntry;
 	}
 
+	private String _getEditURL(ObjectEntry objectEntry, String redirect) {
+		ServiceContext serviceContext =
+			ServiceContextThreadLocal.getServiceContext();
+
+		ThemeDisplay themeDisplay = serviceContext.getThemeDisplay();
+
+		return HttpComponentsUtil.addParameters(
+			StringBundler.concat(
+				themeDisplay.getPortalURL(), themeDisplay.getPathMain(),
+				GroupConstants.CMS_FRIENDLY_URL, "/edit_content_item"),
+			"objectEntryId", objectEntry.getObjectEntryId(), "redirect",
+			redirect);
+	}
+
 	private Draft _toDraft(ObjectEntry objectEntry) {
 		if (objectEntry == null) {
 			return null;
@@ -265,7 +281,7 @@ public class ObjectEntryLaunchEntryManager implements LaunchEntryManager {
 				String redirect,
 				RequestBackedPortletURLFactory requestBackedPortletURLFactory) {
 
-				return StringPool.BLANK;
+				return _getEditURL(objectEntry, redirect);
 			}
 
 			@Override

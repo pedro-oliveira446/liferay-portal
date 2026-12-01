@@ -26,7 +26,6 @@ import {
 	ASSET_STATUS_TO_DISPLAY_TYPE,
 	CMSSiteInitializerFDSNames,
 	NO_VALUE,
-	OBJECT_ENTRY_CLASS_NAME,
 	OBJECT_ENTRY_FOLDER_CLASS_NAME,
 } from '../../common/utils/constants';
 import {getAssetTitle} from '../../common/utils/getAssetTitle';
@@ -563,7 +562,7 @@ export default function AssetsFDSPropsTransformer({
 				}
 
 				Liferay.fire('addToLaunch', {
-					className: OBJECT_ENTRY_CLASS_NAME,
+					className: itemData.entryClassName,
 					classPK: itemData.embedded.id,
 					classVersion: String(
 						itemData.embedded.systemProperties.version.number
