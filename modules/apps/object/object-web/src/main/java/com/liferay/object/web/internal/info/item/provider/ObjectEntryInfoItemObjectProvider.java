@@ -80,7 +80,10 @@ public class ObjectEntryInfoItemObjectProvider
 			if ((objectEntry == null) ||
 				(objectEntry.isTypeDraft() &&
 				 (objectEntry.getHeadObjectEntryId() !=
-					 classPKInfoItemIdentifier.getClassPK()))) {
+					 classPKInfoItemIdentifier.getClassPK()) &&
+				 !Objects.equals(
+					 classPKInfoItemIdentifier.getVersion(),
+					 InfoItemIdentifier.VERSION_EDITABLE))) {
 
 				throw new NoSuchInfoItemException(
 					"Unable to get object entry " +
