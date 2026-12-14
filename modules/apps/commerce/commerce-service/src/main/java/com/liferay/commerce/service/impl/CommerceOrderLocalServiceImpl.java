@@ -28,7 +28,10 @@ import com.liferay.commerce.exception.CommerceOrderDateException;
 import com.liferay.commerce.exception.CommerceOrderPaymentMethodException;
 import com.liferay.commerce.exception.CommerceOrderPurchaseOrderNumberException;
 import com.liferay.commerce.exception.CommerceOrderRequestedDeliveryDateException;
+import com.liferay.commerce.exception.CommerceOrderStatusException;
 import com.liferay.commerce.exception.GuestCartMaxAllowedException;
+import com.liferay.commerce.exception.NoSuchOrderException;
+import com.liferay.commerce.internal.util.CommerceAddressUtil;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderAttachment;
@@ -496,6 +499,11 @@ public class CommerceOrderLocalServiceImpl
 
 		// Add
 
+		CommerceAddressUtil.validateCommerceAddress(
+			commerceAccountId, billingAddressId, 0);
+		CommerceAddressUtil.validateCommerceAddress(
+			commerceAccountId, shippingAddressId, 0);
+
 		commerceOrder = commerceOrderLocalService.addCommerceOrder(
 			userId, groupId, billingAddressId, commerceAccountId,
 			commerceCurrencyCode, commerceOrderTypeId, commerceShippingMethodId,
@@ -842,6 +850,20 @@ public class CommerceOrderLocalServiceImpl
 			long userId, long guestCommerceOrderId, long userCommerceOrderId,
 			CommerceContext commerceContext, ServiceContext serviceContext)
 		throws PortalException {
+
+		CommerceOrder guestCommerceOrder =
+			commerceOrderPersistence.findByPrimaryKey(guestCommerceOrderId);
+
+		if (!guestCommerceOrder.isGuestOrder()) {
+			throw new NoSuchOrderException();
+		}
+
+		CommerceOrder userCommerceOrder =
+			commerceOrderPersistence.findByPrimaryKey(userCommerceOrderId);
+
+		if (!guestCommerceOrder.isOpen() || !userCommerceOrder.isOpen()) {
+			throw new CommerceOrderStatusException();
+		}
 
 		List<CommerceOrderItem> guestCommerceOrderItems =
 			_commerceOrderItemPersistence.findByCommerceOrderId(
@@ -1219,6 +1241,10 @@ public class CommerceOrderLocalServiceImpl
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
 
+		_validateCommerceAddresses(
+			billingAddressId, commerceOrder.getCommerceAccountId(),
+			commerceOrder, commerceOrder.getShippingAddressId());
+
 		commerceOrder.setBillingAddressId(billingAddressId);
 
 		return commerceOrderPersistence.update(commerceOrder);
@@ -1331,6 +1357,10 @@ public class CommerceOrderLocalServiceImpl
 			commerceOrder.setUserId(user.getUserId());
 			commerceOrder.setUserName(user.getFullName());
 		}
+
+		_validateCommerceAddresses(
+			billingAddressId, commerceAccountId, commerceOrder,
+			shippingAddressId);
 
 		commerceOrder.setExternalReferenceCode(externalReferenceCode);
 		commerceOrder.setBillingAddressId(billingAddressId);
@@ -1673,6 +1703,10 @@ public class CommerceOrderLocalServiceImpl
 
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
+
+		_validateCommerceAddresses(
+			billingAddressId, commerceOrder.getCommerceAccountId(),
+			commerceOrder, shippingAddressId);
 
 		commerceOrder.setExternalReferenceCode(externalReferenceCode);
 
@@ -2137,6 +2171,11 @@ public class CommerceOrderLocalServiceImpl
 
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
+
+		_validateCommerceAddresses(
+			commerceOrder.getBillingAddressId(),
+			commerceOrder.getCommerceAccountId(), commerceOrder,
+			shippingAddressId);
 
 		commerceOrder.setShippingAddressId(shippingAddressId);
 
@@ -3317,6 +3356,12 @@ public class CommerceOrderLocalServiceImpl
 		if (commerceAddressId > 0) {
 			commerceAddress = _commerceAddressLocalService.getCommerceAddress(
 				commerceAddressId);
+		}
+
+		if ((commerceAddress != null) &&
+			CommerceAddressUtil.isCommerceAddress(
+				commerceOrder.getCommerceAccountId(), commerceAddress,
+				commerceOrderId)) {
 
 			commerceAddress =
 				_commerceAddressLocalService.updateCommerceAddress(
@@ -3406,6 +3451,24 @@ public class CommerceOrderLocalServiceImpl
 
 			throw new CommerceOrderAccountLimitException(
 				"The commerce account carts limit was reached");
+		}
+	}
+
+	private void _validateCommerceAddresses(
+			long billingAddressId, long commerceAccountId,
+			CommerceOrder commerceOrder, long shippingAddressId)
+		throws PortalException {
+
+		if (billingAddressId != commerceOrder.getBillingAddressId()) {
+			CommerceAddressUtil.validateCommerceAddress(
+				commerceAccountId, billingAddressId,
+				commerceOrder.getCommerceOrderId());
+		}
+
+		if (shippingAddressId != commerceOrder.getShippingAddressId()) {
+			CommerceAddressUtil.validateCommerceAddress(
+				commerceAccountId, shippingAddressId,
+				commerceOrder.getCommerceOrderId());
 		}
 	}
 

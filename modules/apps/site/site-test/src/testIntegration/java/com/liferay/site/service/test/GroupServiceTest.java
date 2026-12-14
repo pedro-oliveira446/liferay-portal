@@ -33,7 +33,6 @@ import com.liferay.portal.kernel.model.UserGroupRole;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
-import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.GroupService;
@@ -701,7 +700,7 @@ public class GroupServiceTest {
 
 		Assert.assertFalse(groups.isEmpty());
 
-		Group lastGroup = groups.get(groups.size() - 1);
+		Group lastGroup = groups.getLast();
 
 		Assert.assertEquals(groups.toString(), size, groups.size());
 
@@ -1413,11 +1412,11 @@ public class GroupServiceTest {
 			TestPropsValues.getCompanyId(), parentGroupId, nameSearch, true,
 			QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
+		Assert.assertTrue(
+			actualGroups.toString(), actualGroups.containsAll(expectedGroups));
 		Assert.assertEquals(
 			actualGroups.toString(), expectedGroups.size(),
 			actualGroups.size());
-		Assert.assertTrue(
-			actualGroups.toString(), actualGroups.containsAll(expectedGroups));
 
 		Assert.assertEquals(
 			expectedGroups.size(),
@@ -1549,9 +1548,6 @@ public class GroupServiceTest {
 
 	@Inject
 	private AssetTagLocalService _assetTagLocalService;
-
-	@Inject
-	private ClassNameLocalService _classNameLocalService;
 
 	@Inject
 	private CompanyLocalService _companyLocalService;

@@ -73,7 +73,6 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
-import com.liferay.portal.kernel.service.persistence.CompanyPersistence;
 import com.liferay.portal.kernel.service.persistence.LayoutPersistence;
 import com.liferay.portal.kernel.service.persistence.LayoutRevisionPersistence;
 import com.liferay.portal.kernel.service.persistence.PortletPreferencesPersistence;
@@ -2926,9 +2925,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 	@BeanReference(type = CompanyLocalService.class)
 	private CompanyLocalService _companyLocalService;
 
-	@BeanReference(type = CompanyPersistence.class)
-	private CompanyPersistence _companyPersistence;
-
 	private final AtomicReference<String[]> _friendlyURLMapperRootPortletIds =
 		new AtomicReference<>(new String[0]);
 
@@ -3091,10 +3087,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 		public void modifiedService(
 			ServiceReference<FriendlyURLMapper> serviceReference,
 			String[] rootPortletIds) {
-
-			removedService(serviceReference, rootPortletIds);
-
-			addingService(serviceReference);
 		}
 
 		@Override

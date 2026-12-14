@@ -23,7 +23,7 @@ import com.liferay.dynamic.data.mapping.kernel.DDMFormValues;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.service.DDMStructureService;
-import com.liferay.dynamic.data.mapping.util.DDMBeanTranslator;
+import com.liferay.dynamic.data.mapping.util.DDMBeanTranslatorUtil;
 import com.liferay.dynamic.data.mapping.util.DDMIndexer;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
 import com.liferay.expando.kernel.service.ExpandoTableLocalService;
@@ -82,7 +82,6 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.odata.entity.EntityModel;
 import com.liferay.portal.repository.liferayrepository.model.LiferayFileEntry;
 import com.liferay.portal.search.aggregation.Aggregations;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.sort.Sorts;
 import com.liferay.portal.vulcan.aggregation.Aggregation;
@@ -779,7 +778,7 @@ public class DocumentResourceImpl extends BaseDocumentResourceImpl {
 				serviceContext.setAttribute(
 					DDMFormValues.class.getName() + StringPool.POUND +
 						ddmStructure.getStructureId(),
-					_ddmBeanTranslator.translate(ddmFormValues));
+					DDMBeanTranslatorUtil.translate(ddmFormValues));
 			}
 		}
 
@@ -871,7 +870,7 @@ public class DocumentResourceImpl extends BaseDocumentResourceImpl {
 				searchContext.setCompanyId(contextCompany.getCompanyId());
 
 				SearchRequestBuilder searchRequestBuilder =
-					_searchRequestBuilderFactory.builder(searchContext);
+					new SearchRequestBuilder(searchContext);
 
 				AggregationUtil.processVulcanAggregation(
 					_aggregations, _ddmIndexer, searchRequestBuilder,
@@ -1159,9 +1158,6 @@ public class DocumentResourceImpl extends BaseDocumentResourceImpl {
 	private AssetTagLocalService _assetTagLocalService;
 
 	@Reference
-	private DDMBeanTranslator _ddmBeanTranslator;
-
-	@Reference
 	private DDMIndexer _ddmIndexer;
 
 	@Reference
@@ -1225,9 +1221,6 @@ public class DocumentResourceImpl extends BaseDocumentResourceImpl {
 
 	@Reference
 	private RatingsEntryLocalService _ratingsEntryLocalService;
-
-	@Reference
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 	@Reference
 	private SiteConnectedGroupGroupProvider _siteConnectedGroupGroupProvider;

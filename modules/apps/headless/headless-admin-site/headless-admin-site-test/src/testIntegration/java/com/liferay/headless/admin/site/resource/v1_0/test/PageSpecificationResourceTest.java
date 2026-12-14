@@ -30,9 +30,11 @@ import com.liferay.layout.content.model.LayoutContentVersion;
 import com.liferay.layout.content.provider.LayoutContentVersionDataProvider;
 import com.liferay.layout.content.service.LayoutContentVersionLocalService;
 import com.liferay.layout.manager.LayoutLockManager;
+import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
+import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
+import com.liferay.layout.test.util.DesignLibraryTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.layout.utility.page.model.LayoutUtilityPageEntry;
 import com.liferay.petra.function.UnsafeSupplier;
@@ -46,7 +48,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.TestInfo;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -61,7 +62,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.segments.constants.SegmentsExperienceConstants;
 import com.liferay.segments.service.SegmentsExperienceService;
@@ -96,10 +96,9 @@ public class PageSpecificationResourceTest
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@Before
 	@Override
@@ -440,9 +439,10 @@ public class PageSpecificationResourceTest
 		super.testPostSitePageSpecificationPublish();
 	}
 
+	@FeatureFlag("LPD-81022")
 	@Override
 	@Test
-	@TestInfo({"LPD-95020", "LPD-97472"})
+	@TestInfo({"LPD-95020", "LPD-97472", "LPD-108830"})
 	public void testPutSitePageSpecification() throws Exception {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -483,6 +483,8 @@ public class PageSpecificationResourceTest
 			_layoutLocalService.getLayout(layoutPageTemplateEntry.getPlid()),
 			layoutPageTemplateEntry.getExternalReferenceCode(), serviceContext);
 
+		_testPutSitePageSpecificationWithMasterLayoutPageTemplateEntryScopeERC(
+			serviceContext);
 		_testPutSitePageSpecificationWithStyleBookEntryScopeERC(serviceContext);
 
 		_testPutSitePageSpecificationWithInvalidCollectionPageElement(
@@ -1830,6 +1832,68 @@ public class PageSpecificationResourceTest
 		_assertPutSiteContentPageSpecification(draftLayout, serviceContext);
 	}
 
+	private void
+			_testPutSitePageSpecificationWithMasterLayoutPageTemplateEntryScopeERC(
+				ServiceContext serviceContext)
+		throws Exception {
+
+		Group designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+			testGroup.getGroupId(), false);
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			LayoutPageTemplateTestUtil.addLayoutPageTemplateEntry(
+				designLibraryGroup.getGroupId(),
+				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
+				WorkflowConstants.STATUS_APPROVED);
+
+		ItemExternalReference itemExternalReference =
+			new ItemExternalReference();
+
+		itemExternalReference.setExternalReferenceCode(
+			layoutPageTemplateEntry.getExternalReferenceCode());
+		itemExternalReference.setScope(
+			new Scope() {
+				{
+					setExternalReferenceCode(
+						designLibraryGroup.getExternalReferenceCode());
+					setType(Scope.Type.ASSET_LIBRARY);
+				}
+			});
+
+		Layout layout = _addLayout(
+			LayoutConstants.TYPE_CONTENT, serviceContext);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		PageSpecification pageSpecification =
+			pageSpecificationResource.getSitePageSpecification(
+				testGroup.getExternalReferenceCode(),
+				draftLayout.getExternalReferenceCode());
+
+		pageSpecification.setStatus(PageSpecification.Status.DRAFT);
+
+		Settings settings = SettingsTestUtil.getSettings(pageSpecification);
+
+		settings.setMasterPageItemExternalReference(itemExternalReference);
+
+		assertEquals(
+			pageSpecification,
+			pageSpecificationResource.putSitePageSpecification(
+				testGroup.getExternalReferenceCode(),
+				draftLayout.getExternalReferenceCode(), pageSpecification));
+
+		Scope scope = itemExternalReference.getScope();
+
+		scope.setExternalReferenceCode(RandomTestUtil.randomString());
+		scope.setType(Scope.Type.SITE);
+
+		assertEquals(
+			pageSpecification,
+			pageSpecificationResource.putSitePageSpecification(
+				testGroup.getExternalReferenceCode(),
+				draftLayout.getExternalReferenceCode(), pageSpecification));
+	}
+
 	private void _testPutSitePageSpecificationWithStyleBookEntryScopeERC(
 			ServiceContext serviceContext)
 		throws Exception {
@@ -1958,10 +2022,6 @@ public class PageSpecificationResourceTest
 
 	@Inject
 	private LayoutLockManager _layoutLockManager;
-
-	@Inject
-	private LayoutPageTemplateEntryLocalService
-		_layoutPageTemplateEntryLocalService;
 
 	@Inject
 	private SegmentsExperienceService _segmentsExperienceService;

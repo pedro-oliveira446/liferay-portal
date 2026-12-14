@@ -7,15 +7,13 @@ import {Alert} from 'shared/types';
 import {CopyInputValue} from '../../CopyInputValue';
 import {DataSourceStatuses} from 'shared/util/constants';
 import {disconnect, fetchToken} from 'shared/api/data-source';
-import {Routes, toRoute} from 'shared/util/router';
 import {sub} from 'shared/util/lang';
 import {Text} from '@clayui/core';
 import {updateSearchParams} from 'settings/components/base-page/utis';
-import {useHistoryAdapter} from 'shared/hooks/useHistoryAdapter';
 import {useModal} from '@clayui/modal';
-import {useQueryParams} from 'shared/hooks/useQueryParams';
 import {useWizardPage} from '../../base-page/WizardPageContext';
 import {WizardPageButtonGroup} from 'settings/components/base-page/WizardPageButtonGroup';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IConnectLiferayDXPStepProps {
 	groupId: string;
@@ -26,10 +24,14 @@ const ConnectLiferayDXPStep = ({
 	groupId,
 	onNext,
 }: IConnectLiferayDXPStepProps) => {
+	const {
+		dataSourcesURL,
+		ldpEnabled,
+		params: {dataSourceId},
+	} = usePageConfig();
+
 	const {dataSource, refetchDataSource} = useWizardPage();
 	const modal = useModal();
-	const {dataSourceId} = useQueryParams();
-	const history = useHistoryAdapter();
 
 	const [token, setToken] = useState('');
 
@@ -112,11 +114,7 @@ const ConnectLiferayDXPStep = ({
 				<WizardPageButtonGroup
 					nextButtonLabel={Liferay.Language.get('continue')}
 					onCancel={() => {
-						history.push(
-							toRoute(Routes.SETTINGS_DATA_SOURCE_LIST, {
-								groupId,
-							})
-						);
+						Liferay.Util.navigate(dataSourcesURL);
 					}}
 					prevButtonLabel={Liferay.Language.get('cancel')}
 				/>
@@ -165,12 +163,18 @@ const ConnectLiferayDXPStep = ({
 					errorMessage={Liferay.Language.get(
 						'there-was-an-error-processing-your-request.-try-again.-if-the-problem-persists,-please-contact-support'
 					)}
-					message={sub(
-						Liferay.Language.get(
-							'this-action-will-stop-syncing-data-from-your-x-instance-to-this-analytics-cloud-workspace.-the-data-that-was-already-synced-will-remain-available-in-the-properties-the-data-source-was-connected-to.-are-you-sure-you-want-to-continue'
-						),
-						[Liferay.Language.get('liferay-dxp')]
-					)}
+					message={
+						ldpEnabled
+							? Liferay.Language.get(
+									'this-action-will-stop-syncing-data-from-this-data-source-to-this-liferay-data-platform-workspace.-the-data-that-was-already-synced-will-remain-available-in-the-properties-the-data-source-was-connected-to.-are-you-sure-you-want-to-continue'
+								)
+							: sub(
+									Liferay.Language.get(
+										'this-action-will-stop-syncing-data-from-your-x-instance-to-this-analytics-cloud-workspace.-the-data-that-was-already-synced-will-remain-available-in-the-properties-the-data-source-was-connected-to.-are-you-sure-you-want-to-continue'
+									),
+									[Liferay.Language.get('liferay-dxp')]
+								)
+					}
 					observer={modal.observer}
 					onClose={() => modal.onOpenChange(false)}
 					onSubmit={async () => {
@@ -179,7 +183,7 @@ const ConnectLiferayDXPStep = ({
 							id: dataSourceId,
 						});
 
-						updateSearchParams(history, 'dataSourceId', '');
+						updateSearchParams('dataSourceId', '');
 
 						refetchDataSource(dataSourceId);
 					}}

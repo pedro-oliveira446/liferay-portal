@@ -124,6 +124,7 @@ import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.search.filter.BooleanFilter;
 import com.liferay.portal.kernel.search.filter.Filter;
 import com.liferay.portal.kernel.search.filter.TermFilter;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.InlineSQLHelper;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -159,7 +160,6 @@ import com.liferay.portal.odata.filter.expression.Expression;
 import com.liferay.portal.search.aggregation.Aggregations;
 import com.liferay.portal.search.aggregation.bucket.FilterAggregation;
 import com.liferay.portal.search.aggregation.bucket.NestedAggregation;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.query.QueriesUtil;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.service.PersistedModelLocalServiceRegistryUtil;
@@ -409,7 +409,9 @@ public class DefaultObjectEntryManagerImpl
 		objectEntry.setExternalReferenceCode(() -> null);
 		objectEntry.setId(() -> null);
 
-		_removeReadOnlyProperties(objectDefinition, objectEntry);
+		_removeReadOnlyProperties(
+			objectDefinition.getObjectDefinitionId(),
+			objectEntry.getProperties());
 
 		ServiceContext serviceContext = _createServiceContext(
 			dtoConverterContext, objectDefinition, objectEntry,
@@ -567,17 +569,14 @@ public class DefaultObjectEntryManagerImpl
 			ObjectDefinition relatedObjectDefinition, long userId)
 		throws Exception {
 
-		long[] relatedPrimaryKeys = TransformUtil.transformToLongArray(
-			_getRelatedModels(
-				objectDefinition, objectRelationship, primaryKey,
-				relatedObjectDefinition),
-			BaseModel::getPrimaryKeyObj);
-
-		if (relatedPrimaryKeys.length > 0) {
-			_disassociateRelatedModels(
-				objectDefinition, objectRelationship, primaryKey,
-				relatedPrimaryKeys, relatedObjectDefinition, userId);
-		}
+		_disassociateRelatedModels(
+			objectDefinition, objectRelationship, primaryKey,
+			TransformUtil.transformToLongArray(
+				_getRelatedModels(
+					objectDefinition, objectRelationship, primaryKey,
+					relatedObjectDefinition),
+				BaseModel::getPrimaryKeyObj),
+			relatedObjectDefinition, userId);
 	}
 
 	@Override
@@ -933,7 +932,7 @@ public class DefaultObjectEntryManagerImpl
 				searchContext.setLocale(dtoConverterContext.getLocale());
 
 				SearchRequestBuilder searchRequestBuilder =
-					_searchRequestBuilderFactory.builder(searchContext);
+					new SearchRequestBuilder(searchContext);
 
 				_processVulcanAggregation(
 					_aggregations, searchRequestBuilder, aggregation);
@@ -1419,15 +1418,42 @@ public class DefaultObjectEntryManagerImpl
 			dtoConverterContext, externalReferenceCode, objectDefinition,
 			scopeKey, version);
 
-		_removeReadOnlyProperties(objectDefinition, objectEntry);
+		_removeReadOnlyProperties(
+			objectDefinition.getObjectDefinitionId(),
+			objectEntry.getProperties());
 
-		return updateObjectEntry(
+		ObjectEntryVersion objectEntryVersion =
+			_objectEntryVersionService.getObjectEntryVersion(
+				objectEntry.getId(), version);
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				objectDefinition.getCompanyId(), "LPD-116183") &&
+			objectDefinition.isRootNode()) {
+
+			ObjectEntry contentObjectEntry = ObjectEntry.unsafeToDTO(
+				objectEntryVersion.getContent());
+
+			Map<String, Object> properties = contentObjectEntry.getProperties();
+
+			MapUtil.merge(
+				_getNestedObjectEntriesProperties(
+					objectDefinition.getObjectDefinitionId(),
+					(Map<String, Object>)properties.get("properties")),
+				objectEntry.getProperties());
+		}
+
+		updateObjectEntry(
+			dtoConverterContext, objectDefinition, objectEntry.getId(),
+			objectEntry);
+
+		com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry =
+			_objectEntryService.getObjectEntry(objectEntry.getId());
+
+		return _toObjectEntry(
 			_getObjectEntryVersionDTOConverterContext(
-				dtoConverterContext, objectDefinition,
-				_objectEntryVersionService.getObjectEntryVersion(
-					objectEntry.getId(), version),
-				_objectEntryService.getObjectEntry(objectEntry.getId())),
-			objectDefinition, objectEntry.getId(), objectEntry);
+				dtoConverterContext, objectDefinition, objectEntryVersion,
+				serviceBuilderObjectEntry),
+			objectDefinition, serviceBuilderObjectEntry, null);
 	}
 
 	@Override
@@ -1576,7 +1602,9 @@ public class DefaultObjectEntryManagerImpl
 
 	private Map<String, String> _addAction(
 			String actionName, DTOConverterContext dtoConverterContext,
-			String methodNamePrefix, ObjectDefinition objectDefinition,
+			String methodNamePrefix,
+			ModelResourcePermission<?> modelResourcePermission,
+			ObjectDefinition objectDefinition,
 			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
 			com.liferay.object.model.ObjectEntry
 				serviceBuilderParentObjectEntry)
@@ -1585,7 +1613,8 @@ public class DefaultObjectEntryManagerImpl
 		if (serviceBuilderParentObjectEntry == null) {
 			return _addAction(
 				actionName, methodNamePrefix + "ObjectEntry",
-				serviceBuilderObjectEntry, dtoConverterContext.getUriInfo());
+				modelResourcePermission, serviceBuilderObjectEntry,
+				dtoConverterContext.getUriInfo());
 		}
 
 		String methodName = StringBundler.concat(
@@ -1605,8 +1634,7 @@ public class DefaultObjectEntryManagerImpl
 		return ActionUtil.addAction(
 			actionName, ObjectEntryRelatedObjectsResourceImpl.class,
 			serviceBuilderObjectEntry.getHeadObjectEntryId(), methodName, null,
-			_objectEntryService.getModelResourcePermission(
-				serviceBuilderObjectEntry.getObjectDefinitionId()),
+			modelResourcePermission,
 			HashMapBuilder.put(
 				"currentExternalReferenceCode",
 				serviceBuilderParentObjectEntry.getExternalReferenceCode()
@@ -1625,6 +1653,35 @@ public class DefaultObjectEntryManagerImpl
 				}
 			).build(),
 			dtoConverterContext.getUriInfo());
+	}
+
+	private Map<String, String> _addAction(
+			String actionName, String methodName,
+			ModelResourcePermission<?> modelResourcePermission,
+			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
+			Map<String, String> templateParameterMap, UriInfo uriInfo)
+		throws Exception {
+
+		if (serviceBuilderObjectEntry.isRootDescendantNode()) {
+			return null;
+		}
+
+		return ActionUtil.addAction(
+			actionName, ObjectEntryResourceImpl.class,
+			serviceBuilderObjectEntry.getHeadObjectEntryId(), methodName, null,
+			modelResourcePermission, templateParameterMap, uriInfo);
+	}
+
+	private Map<String, String> _addAction(
+			String actionName, String methodName,
+			ModelResourcePermission<?> modelResourcePermission,
+			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
+			UriInfo uriInfo)
+		throws Exception {
+
+		return _addAction(
+			actionName, methodName, modelResourcePermission,
+			serviceBuilderObjectEntry, null, uriInfo);
 	}
 
 	private Map<String, String> _addAction(
@@ -1650,35 +1707,8 @@ public class DefaultObjectEntryManagerImpl
 	}
 
 	private Map<String, String> _addAction(
-			String actionName, String methodName,
-			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
-			Map<String, String> templateParameterMap, UriInfo uriInfo)
-		throws Exception {
-
-		if (serviceBuilderObjectEntry.isRootDescendantNode()) {
-			return null;
-		}
-
-		return ActionUtil.addAction(
-			actionName, ObjectEntryResourceImpl.class,
-			serviceBuilderObjectEntry.getHeadObjectEntryId(), methodName, null,
-			_objectEntryService.getModelResourcePermission(
-				serviceBuilderObjectEntry.getObjectDefinitionId()),
-			templateParameterMap, uriInfo);
-	}
-
-	private Map<String, String> _addAction(
-			String actionName, String methodName,
-			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
-			UriInfo uriInfo)
-		throws Exception {
-
-		return _addAction(
-			actionName, methodName, serviceBuilderObjectEntry, null, uriInfo);
-	}
-
-	private Map<String, String> _addAction(
 			String actionName, String[] methodNames,
+			ModelResourcePermission<?> modelResourcePermission,
 			ObjectDefinition objectDefinition,
 			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
 			Map<String, String> templateParameterMap, UriInfo uriInfo)
@@ -1690,7 +1720,8 @@ public class DefaultObjectEntryManagerImpl
 
 		if (!objectScopeProvider.isGroupAware()) {
 			return _addAction(
-				actionName, methodNames[0], serviceBuilderObjectEntry,
+				actionName, methodNames[0], modelResourcePermission,
+				serviceBuilderObjectEntry,
 				HashMapBuilder.put(
 					"externalReferenceCode",
 					serviceBuilderObjectEntry.getExternalReferenceCode()
@@ -1701,7 +1732,8 @@ public class DefaultObjectEntryManagerImpl
 		}
 
 		return _addAction(
-			actionName, methodNames[1], serviceBuilderObjectEntry,
+			actionName, methodNames[1], modelResourcePermission,
+			serviceBuilderObjectEntry,
 			HashMapBuilder.put(
 				"externalReferenceCode",
 				serviceBuilderObjectEntry.getExternalReferenceCode()
@@ -2231,6 +2263,10 @@ public class DefaultObjectEntryManagerImpl
 			long userId)
 		throws Exception {
 
+		if (ArrayUtil.isEmpty(primaryKeys2)) {
+			return;
+		}
+
 		ObjectRelatedModelsProvider<?> objectRelatedModelsProvider = null;
 
 		if (_hasRelationshipObjectField(
@@ -2308,6 +2344,21 @@ public class DefaultObjectEntryManagerImpl
 				objectRelationshipElementsParser.parse(
 					objectRelationship, properties.get(entry.getKey()));
 
+			if (Objects.equals(
+					objectRelationship.getType(),
+					ObjectRelationshipConstants.TYPE_ONE_TO_ONE)) {
+
+				_disassociateRelatedModels(
+					objectDefinition, objectRelationship,
+					serviceBuilderObjectEntry.getPrimaryKey(),
+					_getMissingPrimaryKeys(
+						_getExternalReferenceCodes(
+							nestedObjectEntries, relatedObjectDefinition),
+						objectDefinition, objectRelationship,
+						relatedObjectDefinition, serviceBuilderObjectEntry),
+					relatedObjectDefinition, dtoConverterContext.getUserId());
+			}
+
 			List<String> nestedExternalReferenceCodes = new ArrayList<>();
 
 			boolean hasRelationshipObjectField = _hasRelationshipObjectField(
@@ -2368,7 +2419,7 @@ public class DefaultObjectEntryManagerImpl
 						objectEntryId);
 				}
 			}
-			else if (missingPrimaryKeys.length > 0) {
+			else {
 				_disassociateRelatedModels(
 					objectDefinition, objectRelationship,
 					serviceBuilderObjectEntry.getPrimaryKey(),
@@ -2461,6 +2512,26 @@ public class DefaultObjectEntryManagerImpl
 		}
 
 		return QueryUtil.ALL_POS;
+	}
+
+	private List<String> _getExternalReferenceCodes(
+		List<?> nestedObjectEntries, ObjectDefinition relatedObjectDefinition) {
+
+		if (relatedObjectDefinition.isUnmodifiableSystemObject()) {
+			return TransformUtil.transform(
+				nestedObjectEntries,
+				nestedObjectEntry -> MapUtil.getString(
+					(Map<String, Object>)nestedObjectEntry,
+					"externalReferenceCode"));
+		}
+
+		return TransformUtil.transform(
+			nestedObjectEntries,
+			nestedObjectEntry -> {
+				ObjectEntry objectEntry = (ObjectEntry)nestedObjectEntry;
+
+				return objectEntry.getExternalReferenceCode();
+			});
 	}
 
 	private List<Facet> _getFacets(
@@ -2586,6 +2657,61 @@ public class DefaultObjectEntryManagerImpl
 
 				return relatedModel.getPrimaryKeyObj();
 			});
+	}
+
+	private Map<String, Object> _getNestedObjectEntriesProperties(
+		long objectDefinitionId, Map<String, Object> properties) {
+
+		Map<String, Object> nestedObjectEntriesProperties = new HashMap<>();
+
+		for (ObjectRelationship objectRelationship :
+				_objectRelationshipLocalService.getObjectRelationships(
+					objectDefinitionId, true)) {
+
+			Object value = properties.get(objectRelationship.getName());
+
+			if (!(value instanceof Object[])) {
+				continue;
+			}
+
+			nestedObjectEntriesProperties.put(
+				objectRelationship.getName(),
+				TransformUtil.transformToList(
+					(Object[])value,
+					nestedObjectEntryProperties ->
+						_getNestedObjectEntryProperties(
+							(Map<String, Object>)nestedObjectEntryProperties,
+							objectRelationship.getObjectDefinitionId2())));
+		}
+
+		return nestedObjectEntriesProperties;
+	}
+
+	private Map<String, Object> _getNestedObjectEntryProperties(
+			Map<String, Object> nestedObjectEntryProperties,
+			long objectDefinitionId)
+		throws Exception {
+
+		Map<String, Object> properties =
+			(Map<String, Object>)nestedObjectEntryProperties.get("properties");
+
+		for (ObjectRelationship objectRelationship :
+				_objectRelationshipLocalService.getObjectRelationships(
+					objectDefinitionId, false)) {
+
+			properties.remove(objectRelationship.getName());
+		}
+
+		_removeReadOnlyProperties(objectDefinitionId, properties);
+		_removeDeletedFileEntries(objectDefinitionId, properties);
+
+		properties.put(
+			"externalReferenceCode",
+			nestedObjectEntryProperties.get("externalReferenceCode"));
+		properties.putAll(
+			_getNestedObjectEntriesProperties(objectDefinitionId, properties));
+
+		return properties;
 	}
 
 	private String _getNewValue(
@@ -2811,6 +2937,9 @@ public class DefaultObjectEntryManagerImpl
 				_objectEntryVersionLocalService.isLatestObjectEntryVersion(
 					serviceBuilderObjectEntry.getObjectEntryId(),
 					objectEntryVersion.getVersion());
+			ModelResourcePermission<?> modelResourcePermission =
+				_objectEntryService.getModelResourcePermission(
+					serviceBuilderObjectEntry.getObjectDefinitionId());
 			Map<String, String> templateParameterMap = HashMapBuilder.put(
 				"version", String.valueOf(objectEntryVersion.getVersion())
 			).build();
@@ -2834,8 +2963,9 @@ public class DefaultObjectEntryManagerImpl
 							"getByExternalReferenceCodeByVersion",
 							"getScopeScopeKeyByExternalReferenceCodeByVersion"
 						},
-						objectDefinition, serviceBuilderObjectEntry,
-						templateParameterMap, dtoConverterContext.getUriInfo());
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, templateParameterMap,
+						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"copy",
@@ -2913,8 +3043,9 @@ public class DefaultObjectEntryManagerImpl
 							"deleteScopeScopeKeyByExternalReferenceCodeBy" +
 								"Version"
 						},
-						objectDefinition, serviceBuilderObjectEntry,
-						templateParameterMap, dtoConverterContext.getUriInfo());
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, templateParameterMap,
+						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"expire",
@@ -2933,8 +3064,9 @@ public class DefaultObjectEntryManagerImpl
 							"postScopeScopeKeyByExternalReferenceCodeBy" +
 								"VersionExpire"
 						},
-						objectDefinition, serviceBuilderObjectEntry,
-						templateParameterMap, dtoConverterContext.getUriInfo());
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, templateParameterMap,
+						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"get",
@@ -2944,8 +3076,9 @@ public class DefaultObjectEntryManagerImpl
 						"getByExternalReferenceCodeByVersion",
 						"getScopeScopeKeyByExternalReferenceCodeByVersion"
 					},
-					objectDefinition, serviceBuilderObjectEntry,
-					templateParameterMap, dtoConverterContext.getUriInfo())
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, templateParameterMap,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"restore",
 				() -> {
@@ -2962,8 +3095,9 @@ public class DefaultObjectEntryManagerImpl
 							"putScopeScopeKeyByExternalReferenceCodeBy" +
 								"VersionRestore"
 						},
-						objectDefinition, serviceBuilderObjectEntry,
-						templateParameterMap, dtoConverterContext.getUriInfo());
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, templateParameterMap,
+						dtoConverterContext.getUriInfo());
 				}
 			).build();
 		}
@@ -3267,9 +3401,18 @@ public class DefaultObjectEntryManagerImpl
 						!ObjectEntryThreadLocal.
 							isSkipObjectEntryResourcePermission()) {
 
-						_objectEntryService.checkModelResourcePermission(
-							modelResourcePermission, serviceBuilderObjectEntry,
-							ActionKeys.VIEW);
+						try {
+							_objectEntryService.checkModelResourcePermission(
+								modelResourcePermission,
+								serviceBuilderObjectEntry, ActionKeys.VIEW);
+						}
+						catch (PrincipalException principalException) {
+							if (_log.isDebugEnabled()) {
+								_log.debug(principalException);
+							}
+
+							return null;
+						}
 					}
 
 					return serviceBuilderObjectEntry;
@@ -3306,6 +3449,7 @@ public class DefaultObjectEntryManagerImpl
 
 	private Map<String, Map<String, String>> _getSubscriptionActions(
 			DTOConverterContext dtoConverterContext,
+			ModelResourcePermission<?> modelResourcePermission,
 			ObjectDefinition objectDefinition,
 			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
 		throws Exception {
@@ -3334,7 +3478,8 @@ public class DefaultObjectEntryManagerImpl
 						"postByExternalReferenceCodeSubscribe",
 						"postScopeScopeKeyByExternalReferenceCodeSubscribe"
 					},
-					objectDefinition, serviceBuilderObjectEntry, null,
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, null,
 					dtoConverterContext.getUriInfo()));
 		}
 
@@ -3346,7 +3491,8 @@ public class DefaultObjectEntryManagerImpl
 					"postByExternalReferenceCodeUnsubscribe",
 					"postScopeScopeKeyByExternalReferenceCodeUnsubscribe"
 				},
-				objectDefinition, serviceBuilderObjectEntry, null,
+				modelResourcePermission, objectDefinition,
+				serviceBuilderObjectEntry, null,
 				dtoConverterContext.getUriInfo()));
 	}
 
@@ -3450,6 +3596,22 @@ public class DefaultObjectEntryManagerImpl
 		Sort sort = sorts[0];
 
 		if (Objects.equals(sort.getFieldName(), "id") && !sort.isReverse()) {
+			return true;
+		}
+
+		return false;
+	}
+
+	private boolean _isDeletedFileEntry(Object value) throws Exception {
+		if (!(value instanceof Map<?, ?>)) {
+			return false;
+		}
+
+		long fileEntryId = MapUtil.getLong((Map<String, ?>)value, "id");
+
+		if ((fileEntryId > 0) &&
+			(_dlAppService.fetchFileEntry(fileEntryId) == null)) {
+
 			return true;
 		}
 
@@ -3766,20 +3928,56 @@ public class DefaultObjectEntryManagerImpl
 			primaryKey2, serviceContext);
 	}
 
-	private void _removeReadOnlyProperties(
-			ObjectDefinition objectDefinition, ObjectEntry objectEntry)
+	private void _removeDeletedFileEntries(
+			long objectDefinitionId, Map<String, Object> properties)
 		throws Exception {
 
-		Map<String, Object> properties = objectEntry.getProperties();
+		List<ObjectField> objectFields =
+			_objectFieldLocalService.getCustomObjectFields(objectDefinitionId);
+
+		for (ObjectField objectField : objectFields) {
+			if (!Objects.equals(
+					objectField.getBusinessType(),
+					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
+
+				continue;
+			}
+
+			if (_isDeletedFileEntry(properties.get(objectField.getName()))) {
+				properties.put(objectField.getName(), null);
+			}
+
+			if (!objectField.isLocalized()) {
+				continue;
+			}
+
+			Map<String, Object> localizedValues =
+				(Map<String, Object>)properties.get(
+					objectField.getI18nObjectFieldName());
+
+			if (localizedValues == null) {
+				continue;
+			}
+
+			for (Map.Entry<String, Object> entry : localizedValues.entrySet()) {
+				if (!_isDeletedFileEntry(entry.getValue())) {
+					continue;
+				}
+
+				entry.setValue(null);
+			}
+		}
+	}
+
+	private void _removeReadOnlyProperties(
+		long objectDefinitionId, Map<String, Object> properties) {
 
 		List<ObjectField> objectFields =
-			_objectFieldLocalService.getCustomObjectFields(
-				objectDefinition.getObjectDefinitionId());
+			_objectFieldLocalService.getCustomObjectFields(objectDefinitionId);
 
 		for (ObjectField objectField : objectFields) {
 			if (!ObjectFieldUtil.isReadOnly(
-					ddmExpressionFactory, objectField,
-					objectEntry.getProperties())) {
+					ddmExpressionFactory, objectField, properties)) {
 
 				continue;
 			}
@@ -3912,6 +4110,10 @@ public class DefaultObjectEntryManagerImpl
 		if (GetterUtil.getBoolean(
 				dtoConverterContext.getAttribute("addActions"), true)) {
 
+			ModelResourcePermission<?> modelResourcePermission =
+				_objectEntryService.getModelResourcePermission(
+					serviceBuilderObjectEntry.getObjectDefinitionId());
+
 			actions = HashMapBuilder.create(
 				actions
 			).<String, Map<String, String>>put(
@@ -3927,31 +4129,33 @@ public class DefaultObjectEntryManagerImpl
 
 					return _addAction(
 						ActionKeys.UPDATE, "getObjectEntry",
-						serviceBuilderObjectEntry,
+						modelResourcePermission, serviceBuilderObjectEntry,
 						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"copy",
 				() -> _addAction(
 					ActionKeys.UPDATE, "postObjectEntryByObjectEntryFolderCopy",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"copy-replace",
 				() -> _addAction(
 					ActionKeys.UPDATE,
 					"postObjectEntryByObjectEntryFolderCopyReplace",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"delete",
 				() -> _addAction(
 					ActionKeys.DELETE, dtoConverterContext, "delete",
-					objectDefinition, serviceBuilderObjectEntry,
-					serviceBuilderParentObjectEntry)
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, serviceBuilderParentObjectEntry)
 			).put(
 				"duplicate",
 				() -> _addAction(
 					ActionKeys.UPDATE, "postObjectEntryByObjectEntryFolderCopy",
-					serviceBuilderObjectEntry,
+					modelResourcePermission, serviceBuilderObjectEntry,
 					HashMapBuilder.put(
 						"objectEntryFolderId",
 						String.valueOf(
@@ -3974,23 +4178,22 @@ public class DefaultObjectEntryManagerImpl
 							"postByExternalReferenceCodeExpire",
 							"postScopeScopeKeyByExternalReferenceCodeExpire"
 						},
-						objectDefinition, serviceBuilderObjectEntry, null,
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, null,
 						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"get",
 				() -> _addAction(
 					ActionKeys.VIEW, dtoConverterContext, "get",
-					objectDefinition, serviceBuilderObjectEntry,
-					serviceBuilderParentObjectEntry)
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, serviceBuilderParentObjectEntry)
 			).put(
 				"get-by-scope",
 				() -> ActionUtil.addAction(
 					ActionKeys.VIEW, ObjectEntryResourceImpl.class,
 					serviceBuilderObjectEntry.getObjectEntryId(),
-					"getScopeScopeKeyPage", null,
-					_objectEntryService.getModelResourcePermission(
-						serviceBuilderObjectEntry.getObjectDefinitionId()),
+					"getScopeScopeKeyPage", null, modelResourcePermission,
 					HashMapBuilder.put(
 						"scopeKey",
 						String.valueOf(serviceBuilderObjectEntry.getGroupId())
@@ -4000,23 +4203,27 @@ public class DefaultObjectEntryManagerImpl
 				"move",
 				() -> _addAction(
 					ActionKeys.UPDATE, "postObjectEntryByObjectEntryFolderMove",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"move-replace",
 				() -> _addAction(
 					ActionKeys.UPDATE,
 					"postObjectEntryByObjectEntryFolderMoveReplace",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"permissions",
 				_addAction(
 					ActionKeys.PERMISSIONS, "getObjectEntryPermissionsPage",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"replace",
 				_addAction(
 					ActionKeys.UPDATE, "putObjectEntry",
-					serviceBuilderObjectEntry, dtoConverterContext.getUriInfo())
+					modelResourcePermission, serviceBuilderObjectEntry,
+					dtoConverterContext.getUriInfo())
 			).put(
 				"restore",
 				() -> {
@@ -4030,7 +4237,8 @@ public class DefaultObjectEntryManagerImpl
 							"putByExternalReferenceCodeRestore",
 							"putScopeScopeKeyByExternalReferenceCodeRestore"
 						},
-						objectDefinition, serviceBuilderObjectEntry, null,
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry, null,
 						dtoConverterContext.getUriInfo());
 				}
 			).put(
@@ -4060,15 +4268,15 @@ public class DefaultObjectEntryManagerImpl
 
 					return _addAction(
 						ActionKeys.UPDATE, "getObjectEntry",
-						serviceBuilderObjectEntry,
+						modelResourcePermission, serviceBuilderObjectEntry,
 						dtoConverterContext.getUriInfo());
 				}
 			).put(
 				"update",
 				() -> _addAction(
 					ActionKeys.UPDATE, dtoConverterContext, "patch",
-					objectDefinition, serviceBuilderObjectEntry,
-					serviceBuilderParentObjectEntry)
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, serviceBuilderParentObjectEntry)
 			).put(
 				"versions",
 				_addAction(
@@ -4077,12 +4285,13 @@ public class DefaultObjectEntryManagerImpl
 						"getByExternalReferenceCodeVersionsPage",
 						"getScopeScopeKeyByExternalReferenceCodeVersionsPage"
 					},
-					objectDefinition, serviceBuilderObjectEntry, null,
+					modelResourcePermission, objectDefinition,
+					serviceBuilderObjectEntry, null,
 					dtoConverterContext.getUriInfo())
 			).putAll(
 				_getSubscriptionActions(
-					dtoConverterContext, objectDefinition,
-					serviceBuilderObjectEntry)
+					dtoConverterContext, modelResourcePermission,
+					objectDefinition, serviceBuilderObjectEntry)
 			).build();
 
 			for (ObjectAction objectAction :
@@ -4100,7 +4309,8 @@ public class DefaultObjectEntryManagerImpl
 							"putScopeScopeKeyByExternalReferenceCodeObject" +
 								"ActionObjectActionName"
 						},
-						objectDefinition, serviceBuilderObjectEntry,
+						modelResourcePermission, objectDefinition,
+						serviceBuilderObjectEntry,
 						Collections.singletonMap(
 							"objectActionName", objectAction.getName()),
 						dtoConverterContext.getUriInfo()));
@@ -4752,9 +4962,6 @@ public class DefaultObjectEntryManagerImpl
 
 	@Reference
 	private RoleLocalService _roleLocalService;
-
-	@Reference
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 	@Reference
 	private SharingConfigurationFactory _sharingConfigurationFactory;

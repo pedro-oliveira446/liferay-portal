@@ -236,7 +236,8 @@ public class SegmentsEntryLocalServiceImpl
 				Group group = _groupLocalService.getGroup(
 					segmentsEntry.getGroupId());
 
-				count = _segmentsExperiencePersistence.countBySEERC_SESERC(
+				count = _segmentsExperiencePersistence.countByC_SEERC_SESERC(
+					segmentsEntry.getCompanyId(),
 					segmentsEntry.getExternalReferenceCode(),
 					group.getExternalReferenceCode());
 			}
@@ -263,7 +264,8 @@ public class SegmentsEntryLocalServiceImpl
 			Validator.isNotNull(group.getExternalReferenceCode())) {
 
 			_segmentsExperienceLocalService.
-				deleteSegmentsEntrySegmentsExperiences(
+				deleteCompanySegmentsEntrySegmentsExperiences(
+					segmentsEntry.getCompanyId(),
 					segmentsEntry.getExternalReferenceCode(),
 					group.getExternalReferenceCode());
 		}
@@ -378,20 +380,6 @@ public class SegmentsEntryLocalServiceImpl
 
 		return segmentsEntryPersistence.findBySRC_T(
 			new String[] {source}, types, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getSegmentsEntriesCount(long groupId) {
-		return segmentsEntryPersistence.countByGroupId(
-			_portal.getCurrentAndAncestorSiteGroupIds(groupId));
-	}
-
-	@Override
-	public int getSegmentsEntriesCount(
-		long groupId, String[] sources, int[] types) {
-
-		return segmentsEntryPersistence.countByG_SRC_T(
-			_portal.getCurrentAndAncestorSiteGroupIds(groupId), sources, types);
 	}
 
 	@Override
@@ -516,6 +504,19 @@ public class SegmentsEntryLocalServiceImpl
 			searchContext.setBooleanClauses(
 				new BooleanClause[] {
 					new BooleanClause<>(booleanQuery, BooleanClauseOccur.MUST)
+				});
+		}
+		else {
+			BooleanQuery booleanQuery = new BooleanQuery();
+
+			booleanQuery.addTerm(
+				"source",
+				StringUtil.toLowerCase(SegmentsEntryConstants.SOURCE_AUDIENCE));
+
+			searchContext.setBooleanClauses(
+				new BooleanClause[] {
+					new BooleanClause<>(
+						booleanQuery, BooleanClauseOccur.MUST_NOT)
 				});
 		}
 

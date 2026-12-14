@@ -7,8 +7,9 @@ import {ConnectSalesforceStep} from 'settings/components/salesforce/steps/Connec
 import {sub} from 'shared/util/lang';
 import {SyncSalesforceDataStep} from 'settings/components/salesforce/steps/SyncSalesforceDataStep';
 import {updateSalesforce} from 'shared/api/data-source';
+import {usePageConfig} from 'shared/context/pageConfig';
 
-const steps: Step[] = [
+const getSteps = (ldpEnabled: boolean): Step[] => [
 	{
 		content: (props: any) => <ConnectSalesforceStep {...props} />,
 		description: Liferay.Language.get(
@@ -18,9 +19,16 @@ const steps: Step[] = [
 	},
 	{
 		content: (props: any) => <SyncSalesforceDataStep {...props} />,
-		description: Liferay.Language.get(
-			'select-which-salesforce-data-you-would-like-to-sync-to-analytics-cloud'
-		),
+		description: ldpEnabled
+			? (sub(
+					Liferay.Language.get(
+						'select-which-x-data-you-would-like-to-sync-to-liferay-data-platform'
+					),
+					[Liferay.Language.get('salesforce')]
+				) as string)
+			: Liferay.Language.get(
+					'select-which-salesforce-data-you-would-like-to-sync-to-analytics-cloud'
+				),
 		title: sub(Liferay.Language.get('sync-x-data'), [
 			Liferay.Language.get('salesforce'),
 		]) as string,
@@ -74,6 +82,10 @@ const steps: Step[] = [
 	},
 ];
 
-const ConnectSalesforce = () => <WizardPage steps={steps} />;
+const ConnectSalesforce = () => {
+	const {ldpEnabled} = usePageConfig();
+
+	return <WizardPage steps={getSteps(ldpEnabled)} />;
+};
 
 export default ConnectSalesforce;

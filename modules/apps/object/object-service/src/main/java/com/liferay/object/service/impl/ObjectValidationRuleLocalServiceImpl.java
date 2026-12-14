@@ -373,7 +373,11 @@ public class ObjectValidationRuleLocalServiceImpl
 			"Only allowed bundles can edit system object validation rules",
 			objectValidationRule.isSystem());
 
-		objectValidationRule.setExternalReferenceCode(externalReferenceCode);
+		if (Validator.isNotNull(externalReferenceCode)) {
+			objectValidationRule.setExternalReferenceCode(
+				externalReferenceCode);
+		}
+
 		objectValidationRule.setActive(active);
 		objectValidationRule.setEngine(engine);
 		objectValidationRule.setErrorLabelMap(errorLabelMap);
@@ -712,6 +716,8 @@ public class ObjectValidationRuleLocalServiceImpl
 					HashMapBuilder.put(
 						"entryDTO", variables.get("entryDTO")
 					).put(
+						"locale", locale
+					).put(
 						"originalEntryDTO", variables.get("originalEntryDTO")
 					).build(),
 					null);
@@ -724,7 +730,12 @@ public class ObjectValidationRuleLocalServiceImpl
 			String errorMessage = null;
 
 			if (!GetterUtil.getBoolean(results.get("validationCriteriaMet"))) {
-				errorMessage = objectValidationRule.getErrorLabel(locale);
+				errorMessage = GetterUtil.getString(
+					results.get("errorMessage"));
+
+				if (Validator.isNull(errorMessage)) {
+					errorMessage = objectValidationRule.getErrorLabel(locale);
+				}
 			}
 			else if (GetterUtil.getBoolean(results.get("invalidScript"))) {
 				errorMessage = _language.get(

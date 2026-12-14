@@ -284,7 +284,10 @@ public class ObjectFieldLocalServiceImpl
 			_objectDefinitionPersistence.findByPrimaryKey(
 				objectField.getObjectDefinitionId());
 
-		objectField.setExternalReferenceCode(externalReferenceCode);
+		if (Validator.isNotNull(externalReferenceCode)) {
+			objectField.setExternalReferenceCode(externalReferenceCode);
+		}
+
 		objectField.setDescriptionMap(
 			_getDescriptionMap(descriptionMap, name, objectDefinition, true),
 			LocaleUtil.getSiteDefault());
@@ -553,14 +556,6 @@ public class ObjectFieldLocalServiceImpl
 	@Override
 	public List<ObjectField> getLocalizedObjectFields(long objectDefinitionId) {
 		return objectFieldPersistence.findByODI_L(objectDefinitionId, true);
-	}
-
-	@Override
-	public List<ObjectField> getLocalizedObjectFields(
-		long objectDefinitionId, boolean system) {
-
-		return objectFieldPersistence.findByODI_L_S(
-			objectDefinitionId, true, system);
 	}
 
 	@Override
@@ -1163,7 +1158,12 @@ public class ObjectFieldLocalServiceImpl
 				}
 			}
 
-			if (objectFieldSetting != null) {
+			if ((objectFieldSetting != null) ||
+				(newObjectField.isState() &&
+				 StringUtil.equals(
+					 oldObjectFieldSetting.getName(),
+					 ObjectFieldSettingConstants.NAME_STATE_FLOW))) {
+
 				continue;
 			}
 
@@ -1706,7 +1706,10 @@ public class ObjectFieldLocalServiceImpl
 
 		_validateState(required, state);
 
-		newObjectField.setExternalReferenceCode(externalReferenceCode);
+		if (Validator.isNotNull(externalReferenceCode)) {
+			newObjectField.setExternalReferenceCode(externalReferenceCode);
+		}
+
 		newObjectField.setDescriptionMap(
 			_getDescriptionMap(
 				descriptionMap, name, objectDefinition,

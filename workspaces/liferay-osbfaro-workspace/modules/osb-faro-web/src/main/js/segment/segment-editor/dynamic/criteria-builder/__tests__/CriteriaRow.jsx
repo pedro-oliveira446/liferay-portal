@@ -182,6 +182,32 @@ describe('CriteriaRow', () => {
 			expect(rows[0]).toHaveAccessibleName(/2026-01-15|01\/15\/2026/);
 			expect(rows[1]).toHaveAccessibleName(/2026-03-20|03\/20\/2026/);
 		});
+
+		it('should start the name with the conjunction that precedes the row', () => {
+			const {getByRole} = render(
+				<WrapperComponent>
+					<DndProvider backend={HTML5Backend}>
+						<CriteriaRow
+							criterion={{
+								operatorName: 'eq',
+								propertyName: 'knownSinceDate',
+								rowId: 'row_0',
+								touched: false,
+								valid: true,
+								value: '2026-01-15'
+							}}
+							precedingConjunction='And'
+							referencedAssetsIMap={new Map()}
+							referencedPropertiesIMap={new Map()}
+						/>
+					</DndProvider>
+				</WrapperComponent>
+			);
+
+			expect(
+				getByRole('group', {name: /^and .*known since date.*2026/i})
+			).toBeInTheDocument();
+		});
 	});
 
 	it('should render w/ Non-Existent Property message and only the delete action', () => {

@@ -50,11 +50,14 @@ import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.net.URLDecoder;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1933,7 +1936,8 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 				String value = "";
 
 				if (keyValuePair.length > 1) {
-					value = URLDecoder.decode(keyValuePair[1], "UTF-8");
+					value = URLDecoder.decode(
+						keyValuePair[1], StandardCharsets.UTF_8);
 				}
 
 				parameterMap.put(key, value);
@@ -2200,9 +2204,8 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 						return null;
 					}
 
-					return ListUtil.toString(
-						ListUtil.fromArray(listOfItemsPerPage), (String)null,
-						StringPool.COMMA_AND_SPACE);
+					return StringUtil.merge(
+						listOfItemsPerPage, StringPool.COMMA_AND_SPACE);
 				}
 			).build()
 		);

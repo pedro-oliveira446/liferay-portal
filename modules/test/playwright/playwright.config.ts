@@ -27,6 +27,7 @@ import {config as assetTagsAdminWebConfig} from './tests/asset-tags-admin-web/ma
 import {config as audiencesWebConfig} from './tests/audiences-web/main/config';
 import {config as batchPlannerConfig} from './tests/batch-planner/main/config';
 import {config as blogsWebConfig} from './tests/blogs-web/main/config';
+import {config as bookmarksWebConfig} from './tests/bookmarks-web/main/config';
 import {config as calendarWebConfig} from './tests/calendar-web/main/config';
 import {config as captchaWebClientExtensionConfig} from './tests/captcha-web/client-extension/config';
 import {config as captchaWebConfig} from './tests/captcha-web/main/config';
@@ -48,7 +49,8 @@ import {config as commerceAccountWebConfig} from './tests/commerce/commerce-acco
 import {config as commerceCartContentWebConfig} from './tests/commerce/commerce-cart-content-web/main/config';
 import {config as commerceCatalogWebConfig} from './tests/commerce/commerce-catalog-web/main/config';
 import {config as commerceChannelWebConfig} from './tests/commerce/commerce-channel-web/main/config';
-import {config as commerceCheckoutWebClientExtensionConfig} from './tests/commerce/commerce-checkout-web/client-extension/config';
+import {config as commerceCheckoutWebClientExtensionCheckoutStepConfig} from './tests/commerce/commerce-checkout-web/client-extension-checkout-step/config';
+import {config as commerceCheckoutWebClientExtensionShippingEngineConfig} from './tests/commerce/commerce-checkout-web/client-extension-shipping-engine/config';
 import {config as commerceCheckoutWebConfig} from './tests/commerce/commerce-checkout-web/main/config';
 import {config as commerceCurrencyWebConfig} from './tests/commerce/commerce-currency-web/main/config';
 import {config as commerceDiscountContentWebConfig} from './tests/commerce/commerce-discount-content-web/main/config';
@@ -155,6 +157,7 @@ import {config as marketplaceAppManagerWebConfig} from './tests/marketplace-app-
 import {config as mcpServerWebConfig} from './tests/mcp-server-web/main/config';
 import {config as messageBoardsWebConfig} from './tests/message-boards-web/main/config';
 import {config as messageBoardsWebPaginationConfig} from './tests/message-boards-web/pagination/config';
+import {config as monitoringWebConfig} from './tests/monitoring-web/main/config';
 import {config as multifactorAuthenticationEmailOTPConfig} from './tests/multi-factor-authentication-email-otp-web/main/config';
 import {config as multifactorAuthenticationConfig} from './tests/multi-factor-authentication-timebased-otp-web/main/config';
 import {config as multifactorAuthenticationWebConfig} from './tests/multi-factor-authentication-web/main/config';
@@ -258,10 +261,12 @@ import {config as pageManagementSiteTeardownConfig} from './tests/setup/page-man
 import {config as siteCmsSiteConfig} from './tests/setup/site-cms-site/main/config';
 import {config as siteCmsSiteTeardownConfig} from './tests/setup/site-cms-site/teardown/config';
 import {config as siteAdminWebConfig} from './tests/site-admin-web/main/config';
+import {config as siteCmsSiteInitializerDefaultValuesConfig} from './tests/site-cms-site-initializer/default-values/config';
 import {config as siteCmsSiteInitializerConfig} from './tests/site-cms-site-initializer/main/config';
 import {config as siteCmsSiteInitializerPermissionsConfig} from './tests/site-cms-site-initializer/permissions/config';
 import {config as siteCmsSiteInitializerStructureBuilderConfig} from './tests/site-cms-site-initializer/structure-builder/config';
 import {config as siteCmsStandaloneSiteInitializerConfig} from './tests/site-cms-standalone-site-initializer/main/config';
+import {config as siteInitializerTeaserShowcaseConfig} from './tests/site-initializer-teaser-showcase/main/config';
 import {config as siteMySitesWebConfig} from './tests/site-my-sites-web/main/config';
 import {config as siteNavigationAdminWebConfig} from './tests/site-navigation-admin-web/main/config';
 import {config as siteNavigationBreadcrumbWebConfig} from './tests/site-navigation-breadcrumb-web/main/config';
@@ -323,6 +328,7 @@ export default defineConfig({
 		audiencesWebConfig,
 		batchPlannerConfig,
 		blogsWebConfig,
+		bookmarksWebConfig,
 		calendarWebConfig,
 		captchaWebClientExtensionConfig,
 		captchaWebConfig,
@@ -344,7 +350,8 @@ export default defineConfig({
 		commerceCartContentWebConfig,
 		commerceCatalogWebConfig,
 		commerceChannelWebConfig,
-		commerceCheckoutWebClientExtensionConfig,
+		commerceCheckoutWebClientExtensionCheckoutStepConfig,
+		commerceCheckoutWebClientExtensionShippingEngineConfig,
 		commerceCheckoutWebConfig,
 		commerceCurrencyWebConfig,
 		commerceDiscountContentWebConfig,
@@ -453,6 +460,7 @@ export default defineConfig({
 		mcpServerWebConfig,
 		messageBoardsWebConfig,
 		messageBoardsWebPaginationConfig,
+		monitoringWebConfig,
 		multifactorAuthenticationConfig,
 		multifactorAuthenticationEmailOTPConfig,
 		multifactorAuthenticationWebConfig,
@@ -554,9 +562,11 @@ export default defineConfig({
 		serverAdminWebDatabaseMigrationConfig,
 		siteAdminWebConfig,
 		siteCmsSiteInitializerConfig,
+		siteCmsSiteInitializerDefaultValuesConfig,
 		siteCmsSiteInitializerPermissionsConfig,
 		siteCmsSiteInitializerStructureBuilderConfig,
 		siteCmsStandaloneSiteInitializerConfig,
+		siteInitializerTeaserShowcaseConfig,
 		siteMySitesWebConfig,
 		siteNavigationAdminWebConfig,
 		siteNavigationBreadcrumbWebConfig,

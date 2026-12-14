@@ -14,12 +14,15 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProviderUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
+import com.liferay.portal.kernel.settings.PortletInstanceSettingsLocator;
+import com.liferay.portal.kernel.theme.PortletDisplay;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.KeyValuePair;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolverUtil;
 
 import jakarta.portlet.PortletRequest;
@@ -45,28 +48,6 @@ public class IFrameDisplayContext {
 		_iFramePortletInstanceConfiguration =
 			ConfigurationProviderUtil.getPortletInstanceConfiguration(
 				IFramePortletInstanceConfiguration.class, _themeDisplay);
-	}
-
-	public String getAuthType() {
-		if (_authType != null) {
-			return _authType;
-		}
-
-		_authType = _iFramePortletInstanceConfiguration.authType();
-
-		return _authType;
-	}
-
-	public String getBasicPassword() {
-		if (_basicPassword != null) {
-			return _basicPassword;
-		}
-
-		_basicPassword = SecretResolverUtil.resolve(
-			_themeDisplay.getCompanyId(),
-			_iFramePortletInstanceConfiguration.basicPassword());
-
-		return _basicPassword;
 	}
 
 	public String getFormMethod() {
@@ -208,21 +189,28 @@ public class IFrameDisplayContext {
 			return _password;
 		}
 
-		String authType = getAuthType();
-
-		if (authType.equals("basic")) {
-			_password = _iFramePortletInstanceConfiguration.basicPassword();
-		}
-		else {
-			_password = _iFramePortletInstanceConfiguration.formPassword();
-		}
+		_password = _iFramePortletInstanceConfiguration.formPassword();
 
 		if (Validator.isNull(_password)) {
 			return StringPool.BLANK;
 		}
 
+		PortletDisplay portletDisplay = _themeDisplay.getPortletDisplay();
+
+		String portletId = portletDisplay.getPortletResource();
+
+		if (Validator.isNull(portletId)) {
+			portletId = portletDisplay.getId();
+		}
+
 		_password = SecretResolverUtil.resolve(
-			_themeDisplay.getCompanyId(), _password);
+			_themeDisplay.getCompanyId(),
+			SecretContextFactory.fromSettings(
+				"formPassword",
+				new PortletInstanceSettingsLocator(
+					_themeDisplay.getLayout(), portletId,
+					IFramePortletInstanceConfiguration.class.getName())),
+			_password);
 
 		String passwordField =
 			_iFramePortletInstanceConfiguration.passwordField();
@@ -251,14 +239,7 @@ public class IFrameDisplayContext {
 			return _userName;
 		}
 
-		String authType = getAuthType();
-
-		if (authType.equals("basic")) {
-			_userName = _iFramePortletInstanceConfiguration.basicUserName();
-		}
-		else {
-			_userName = _iFramePortletInstanceConfiguration.formUserName();
-		}
+		_userName = _iFramePortletInstanceConfiguration.formUserName();
 
 		if (Validator.isNull(_userName)) {
 			return StringPool.BLANK;
@@ -288,8 +269,6 @@ public class IFrameDisplayContext {
 
 	private static final String _IFRAME_PREFIX = "iframe_";
 
-	private String _authType;
-	private String _basicPassword;
 	private String _formMethod;
 	private String _height;
 	private String _hiddenVariables;

@@ -4,7 +4,7 @@ import ClayAlert, {DisplayType} from '@clayui/alert';
 import ClayButton from '@clayui/button';
 import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import URLConstants from 'shared/util/url-constants';
 import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
@@ -25,10 +25,9 @@ import {getDataSourceDisplayObject} from 'shared/util/data-sources';
 import {ReviewSyncedDataFragment} from './ReviewSyncedDataFragment';
 import {sub} from 'shared/util/lang';
 import {Text} from '@clayui/core';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {useDisconnectDataSource} from '../data-source/utils';
-import {useParams} from 'react-router-dom';
 import {useRequest} from 'shared/hooks/useRequest';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const TIMEOUT_INTERVAL = 5000;
 
@@ -39,11 +38,20 @@ interface ILiferayeOverviewProps {
 const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 	dataSource: initialDataSource,
 }) => {
+	const config = usePageConfig();
+
 	const [dataSource, setDataSource] = useState(initialDataSource);
 	const [, setLoading] = useState(false);
-	const {groupId = '', id = ''} = useParams<{groupId: string; id: string}>();
-	const currentUser = useCurrentUser();
+	const {
+		currentUser,
+		groupId = '',
+		ldpEnabled,
+		params: {id = ''},
+	} = config;
+
+	const isAdmin = currentUser.isAdmin();
 	const [token, setToken] = useState('');
+	const isPollingRef = useRef(false);
 
 	const {display, label} = getDataSourceDisplayObject(dataSource);
 
@@ -94,18 +102,26 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 	useEffect(() => {
 		const alert: Alert = {
 			displayType: 'success',
-			message: Liferay.Language.get(
-				'you-have-successfully-authenticated-your-token-with-liferay-analytics-cloud.-you-can-now-select-the-data-to-sync'
-			),
+			message: ldpEnabled
+				? Liferay.Language.get(
+						'you-have-successfully-authenticated-your-token-with-liferay-data-platform.-you-can-now-select-the-data-to-sync'
+					)
+				: Liferay.Language.get(
+						'you-have-successfully-authenticated-your-token-with-liferay-analytics-cloud.-you-can-now-select-the-data-to-sync'
+					),
 		};
 
 		if (!dataSourceActive) {
 			alert.displayType = 'warning';
 
 			alert.message = sub(
-				Liferay.Language.get(
-					'the-data-source-is-disconnected.-data-is-no-longer-being-synced-from-x,-but-you-can-reconnect-to-resume-syncing'
-				),
+				isAdmin
+					? Liferay.Language.get(
+							'the-data-source-is-disconnected.-data-is-no-longer-being-synced-from-x,-but-you-can-reconnect-to-resume-syncing'
+						)
+					: Liferay.Language.get(
+							'the-data-source-is-disconnected.-data-is-no-longer-being-synced-from-x'
+						),
 				[Liferay.Language.get('liferay-dxp')]
 			) as string;
 		}
@@ -116,38 +132,67 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 		}
 
 		setAlert(alert);
-	}, [dataSource, dataSourceActive]);
+	}, [ldpEnabled, dataSource, dataSourceActive, isAdmin]);
 
-	let _tokenRequest:
-		| ReturnType<typeof setTimeout>
-		| Promise<string | void>
-		| undefined;
+	let _tokenRequest: ReturnType<typeof setTimeout> | undefined;
 
-	const getNextToken = async (prevToken?: string) => {
-		const nextToken = await fetchToken(groupId, id);
+	const getNextToken = async (prevToken?: string, hasFailed = false) => {
+		try {
+			const nextToken = await fetchToken(groupId, id);
 
-		if (!prevToken || prevToken === nextToken) {
+			if (!isPollingRef.current) {
+				return;
+			}
+
+			if (!prevToken) {
+				setToken(nextToken);
+			}
+
+			if (!prevToken || prevToken === nextToken) {
+				_tokenRequest = setTimeout(
+					() => getNextToken(nextToken),
+					TIMEOUT_INTERVAL
+				);
+			}
+			else {
+				handleUpdateDataSource();
+			}
+		}
+		catch (error) {
+			if (!isPollingRef.current) {
+				return;
+			}
+
+			if (!prevToken && !hasFailed) {
+				addAlert({
+					alertType: Alert.Types.Error,
+					message: Liferay.Language.get(
+						'there-was-an-error-processing-your-request.-try-again.-if-the-problem-persists,-please-contact-support'
+					),
+					timeout: false,
+				});
+			}
+
 			_tokenRequest = setTimeout(
-				() => getNextToken(nextToken),
+				() => getNextToken(prevToken, true),
 				TIMEOUT_INTERVAL
 			);
 		}
-		else {
-			handleUpdateDataSource();
-		}
-
-		return nextToken;
 	};
 
 	useEffect(() => {
-		if (!dataSourceActive) {
-			_tokenRequest = getNextToken().then(setToken);
+		if (!dataSourceActive && isAdmin) {
+			isPollingRef.current = true;
+
+			getNextToken();
 		}
 
 		return () => {
-			clearTimeout(_tokenRequest as ReturnType<typeof setTimeout>);
+			isPollingRef.current = false;
+
+			clearTimeout(_tokenRequest);
 		};
-	}, [dataSourceActive]);
+	}, [dataSourceActive, isAdmin]);
 
 	const {data: channelsMetric} = useRequest({
 		dataSourceFn: fetchChannelsMetric,
@@ -157,18 +202,21 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 	return (
 		<BasePage
 			breadcrumbItems={[
-				breadcrumbs.getDataSources({groupId}),
-				breadcrumbs.getDataSourceName({
-					active: true,
-					label: dataSource.name || '',
-				}),
+				breadcrumbs.getDataSources(config),
+				breadcrumbs.getDataSourceName(
+					{
+						active: true,
+						label: dataSource.name || '',
+					},
+					config
+				),
 			]}
 			documentTitle={Liferay.Language.get('configure-data-source')}
 		>
 			<DataSourceEditableTitle
 				dataSource={dataSource}
 				displayType={display}
-				editable={currentUser?.isAdmin()}
+				editable={isAdmin}
 				groupId={groupId}
 				label={label}
 				onUpdateName={async (name: string) => {
@@ -190,13 +238,25 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 						</ClayAlert>
 					)}
 
-					{!dataSourceActive && (
+					{!dataSourceActive && !isAdmin && (
+						<ClayAlert displayType="info">
+							{Liferay.Language.get(
+								'contact-a-workspace-administrator-to-get-the-token-and-reconnect-this-data-source'
+							)}
+						</ClayAlert>
+					)}
+
+					{!dataSourceActive && isAdmin && (
 						<>
 							<div className="mb-4">
 								<Text color="secondary" size={4}>
-									{Liferay.Language.get(
-										'to-reestablish-the-connection-between-the-liferay-dxp-instance-and-liferay-analytics-cloud,-copy-the-token-below-and-go-to-dxp-instance-settings-analytics-cloud-to-continue-the-data-source-configuration'
-									)}
+									{ldpEnabled
+										? Liferay.Language.get(
+												'to-reestablish-the-connection-between-the-liferay-dxp-instance-and-liferay-data-platform,-copy-the-token-below-and-go-to-dxp-instance-settings-liferay-data-platform-to-continue-the-data-source-configuration'
+											)
+										: Liferay.Language.get(
+												'to-reestablish-the-connection-between-the-liferay-dxp-instance-and-liferay-analytics-cloud,-copy-the-token-below-and-go-to-dxp-instance-settings-analytics-cloud-to-continue-the-data-source-configuration'
+											)}
 								</Text>
 
 								<ClayLink
@@ -213,9 +273,13 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 
 							<label htmlFor="token">
 								<Text weight="semi-bold">
-									{Liferay.Language.get(
-										'analytics-cloud-token'
-									)}
+									{ldpEnabled
+										? Liferay.Language.get(
+												'liferay-data-platform-token'
+											)
+										: Liferay.Language.get(
+												'analytics-cloud-token'
+											)}
 								</Text>
 
 								<div>
@@ -264,7 +328,7 @@ const LiferayOverview: React.FC<ILiferayeOverviewProps> = ({
 					</ClayInput.Group>
 				</div>
 
-				{currentUser.isAdmin() && dataSourceActive && (
+				{isAdmin && dataSourceActive && (
 					<ClayButton
 						aria-label={Liferay.Language.get(
 							'disconnect-data-source'

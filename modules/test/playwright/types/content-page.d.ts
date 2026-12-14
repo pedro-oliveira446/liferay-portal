@@ -8,6 +8,11 @@ type AssetDisplayPageEntry = {
 	groupId: string;
 };
 
+type AssetEntry = {
+	entryId: string;
+	groupId: string;
+};
+
 type AssetListEntry = {
 	assetListEntryId: string;
 	externalReferenceCode: string;
@@ -133,6 +138,7 @@ type PageElement = {
 		size?: number;
 		widgetInstance?: {
 			widgetConfig?: Record<string, any>;
+			widgetInstanceId?: string;
 			widgetName: string;
 		};
 		widgetInstances?: Array<{

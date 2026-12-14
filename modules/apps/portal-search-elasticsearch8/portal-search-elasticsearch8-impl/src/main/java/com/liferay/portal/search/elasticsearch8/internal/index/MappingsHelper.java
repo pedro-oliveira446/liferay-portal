@@ -25,10 +25,11 @@ import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.search.elasticsearch8.internal.index.constants.IndexMappingsConstants;
 import com.liferay.portal.search.elasticsearch8.internal.util.JsonpUtil;
-import com.liferay.portal.search.elasticsearch8.internal.util.ResourceUtil;
 import com.liferay.portal.search.engine.SearchEngineInformation;
 
 import jakarta.json.spi.JsonProvider;
@@ -36,6 +37,7 @@ import jakarta.json.spi.JsonProvider;
 import java.io.IOException;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -137,6 +139,15 @@ public class MappingsHelper {
 			IndexMappingRecord indexMappingRecord = indexMappingRecords.get(
 				indexName);
 
+			if ((indexMappingRecord == null) &&
+				(indexMappingRecords.size() == 1)) {
+
+				List<IndexMappingRecord> indexMappingRecordsList =
+					ListUtil.fromMapValues(indexMappingRecords);
+
+				indexMappingRecord = indexMappingRecordsList.get(0);
+			}
+
 			return JsonpUtil.toString(indexMappingRecord.mappings());
 		}
 		catch (IOException ioException) {
@@ -150,7 +161,7 @@ public class MappingsHelper {
 		}
 
 		JSONObject defaultMappingsJSONObject = _createJSONObject(
-			ResourceUtil.getResourceAsString(
+			StringUtil.read(
 				getClass(), IndexMappingsConstants.INDEX_MAPPINGS_FILE_NAME));
 
 		_addTextEmbeddingDynamicTemplates(defaultMappingsJSONObject);

@@ -20,6 +20,7 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.security.key.KeyReference;
 import com.liferay.portal.security.key.KeyReferenceUtil;
+import com.liferay.portal.security.key.secret.SecretContext;
 import com.liferay.portal.security.key.secret.SecretResolver;
 import com.liferay.portal.security.key.secret.SecretResolverUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
@@ -34,6 +35,8 @@ import com.liferay.segments.asah.connector.internal.client.util.OrderByField;
 
 import java.net.HttpURLConnection;
 import java.net.URLDecoder;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.Collections;
 import java.util.List;
@@ -396,7 +399,7 @@ public class AsahFaroBackendClientTest {
 		Http.Options httpOptions = argumentCaptor.getValue();
 
 		String location = URLDecoder.decode(
-			httpOptions.getLocation(), StringPool.UTF8);
+			httpOptions.getLocation(), StandardCharsets.UTF_8);
 
 		Assert.assertTrue(
 			location,
@@ -427,7 +430,9 @@ public class AsahFaroBackendClientTest {
 		String securitySignature = RandomTestUtil.randomString();
 
 		Mockito.when(
-			_secretResolver.resolve(companyId, keyReferenceString)
+			_secretResolver.resolve(
+				Mockito.eq(companyId), Mockito.any(SecretContext.class),
+				Mockito.eq(keyReferenceString))
 		).thenReturn(
 			securitySignature
 		);

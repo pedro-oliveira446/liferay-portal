@@ -134,21 +134,9 @@ public class PicklistObjectFieldBusinessType
 			Map<String, Object> values)
 		throws PortalException {
 
-		Map<String, Object> localizedValues = super.getLocalizedValues(
-			groupId, objectField, userId, values);
-
-		if (localizedValues == null) {
-			return null;
-		}
-
-		for (Map.Entry<String, Object> entry : localizedValues.entrySet()) {
-			localizedValues.put(
-				entry.getKey(),
-				_getValue(
-					objectField.getName(), entry.getValue(), new HashMap<>()));
-		}
-
-		return localizedValues;
+		return getLocalizedValues(
+			groupId, objectField, userId, values,
+			value -> _getValue(objectField.getName(), value, new HashMap<>()));
 	}
 
 	@Override
@@ -260,7 +248,14 @@ public class PicklistObjectFieldBusinessType
 			return;
 		}
 
-		_objectStateFlowLocalService.addDefaultObjectStateFlow(newObjectField);
+		if (oldObjectField != null) {
+			_objectStateFlowLocalService.updateDefaultObjectStateFlow(
+				newObjectField, oldObjectField);
+		}
+		else {
+			_objectStateFlowLocalService.addDefaultObjectStateFlow(
+				newObjectField);
+		}
 	}
 
 	@Override

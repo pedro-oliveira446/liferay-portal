@@ -10,7 +10,7 @@ import {useModal} from '@clayui/modal';
 import {ClayTooltipProvider} from '@clayui/tooltip';
 import {sub} from 'frontend-js-web';
 import PropTypes from 'prop-types';
-import React from 'react';
+import React, {useEffect} from 'react';
 
 import AddAudienceVariationModal from './AddAudienceVariationModal';
 import HiddenVariationsModal from './HiddenVariationsModal';
@@ -18,15 +18,17 @@ import ManageDeprecatedVariationsModal from './ManageDeprecatedVariationsModal';
 import SortableList from './SortableList';
 
 const AudienceVariationsNav = ({
-	addVariationURL,
+	addAssetListEntryAudienceEntryRelURL,
+	assetListEntryId,
 	assetListEntryValid,
 	audiences,
+	copyAssetListEntrySegmentsEntryRelURL,
 	createAudienceURL,
 	defaultVariation,
 	deprecatedVariations,
 	getAvailableAudiencesURL,
 	portletNamespace,
-	updateVariationsPriorityURL,
+	updateAssetListEntryAudienceEntryRelPrioritiesURL,
 	variations,
 }) => {
 	const hasDeprecatedVariations = !!deprecatedVariations.length;
@@ -36,11 +38,42 @@ const AudienceVariationsNav = ({
 
 	const addVariationModal = useModal();
 
-	const hiddenVariationsModal = useModal({
-		defaultOpen: hasDeprecatedVariations && !!audiences.length,
-	});
+	const hiddenVariationsModal = useModal();
 
 	const manageDeprecatedVariationsModal = useModal();
+
+	const {onOpenChange: onHiddenVariationsModalOpenChange} =
+		hiddenVariationsModal;
+
+	useEffect(() => {
+		if (!hasDeprecatedVariations) {
+			return;
+		}
+
+		const handleVisibility = async () => {
+			const shown = await Liferay.Util.Session.get(
+				`${portletNamespace}hasHiddenVariationsModalBeenShown_${assetListEntryId}`
+			);
+
+			if (shown === 'true') {
+				return;
+			}
+
+			onHiddenVariationsModalOpenChange(true);
+
+			Liferay.Util.Session.set(
+				`${portletNamespace}hasHiddenVariationsModalBeenShown_${assetListEntryId}`,
+				'true'
+			);
+		};
+
+		handleVisibility();
+	}, [
+		assetListEntryId,
+		hasDeprecatedVariations,
+		onHiddenVariationsModalOpenChange,
+		portletNamespace,
+	]);
 
 	const handleAddVariation = () => addVariationModal.onOpenChange(true);
 
@@ -64,9 +97,7 @@ const AudienceVariationsNav = ({
 						onClick: handleAddVariation,
 					},
 					{
-						label: Liferay.Language.get(
-							'manage-deprecated-personalized-variations'
-						),
+						label: Liferay.Language.get('manage-hidden-variations'),
 						onClick: handleManageDeprecatedVariations,
 					},
 				]}
@@ -79,7 +110,9 @@ const AudienceVariationsNav = ({
 		<>
 			{addVariationModal.open && (
 				<AddAudienceVariationModal
-					addVariationURL={addVariationURL}
+					addAssetListEntryAudienceEntryRelURL={
+						addAssetListEntryAudienceEntryRelURL
+					}
 					audiences={audiences}
 					observer={addVariationModal.observer}
 					onClose={() => addVariationModal.onOpenChange(false)}
@@ -102,6 +135,9 @@ const AudienceVariationsNav = ({
 			{manageDeprecatedVariationsModal.open && (
 				<ManageDeprecatedVariationsModal
 					audiences={audiences}
+					copyAssetListEntrySegmentsEntryRelURL={
+						copyAssetListEntrySegmentsEntryRelURL
+					}
 					createAudienceURL={createAudienceURL}
 					deprecatedVariations={deprecatedVariations}
 					getAvailableAudiencesURL={getAvailableAudiencesURL}
@@ -109,6 +145,7 @@ const AudienceVariationsNav = ({
 					onClose={() =>
 						manageDeprecatedVariationsModal.onOpenChange(false)
 					}
+					portletNamespace={portletNamespace}
 				/>
 			)}
 
@@ -147,7 +184,9 @@ const AudienceVariationsNav = ({
 						defaultItem={defaultVariation}
 						items={variations}
 						namespace={portletNamespace}
-						savePriorityURL={updateVariationsPriorityURL}
+						savePriorityURL={
+							updateAssetListEntryAudienceEntryRelPrioritiesURL
+						}
 					/>
 				</>
 			) : (
@@ -174,14 +213,17 @@ const AudienceVariationsNav = ({
 };
 
 AudienceVariationsNav.propTypes = {
-	addVariationURL: PropTypes.string.isRequired,
+	addAssetListEntryAudienceEntryRelURL: PropTypes.string.isRequired,
+	assetListEntryId: PropTypes.number.isRequired,
 	assetListEntryValid: PropTypes.bool.isRequired,
 	audiences: PropTypes.array.isRequired,
+	copyAssetListEntrySegmentsEntryRelURL: PropTypes.string.isRequired,
 	createAudienceURL: PropTypes.string.isRequired,
 	defaultVariation: PropTypes.object.isRequired,
 	deprecatedVariations: PropTypes.array.isRequired,
 	getAvailableAudiencesURL: PropTypes.string.isRequired,
-	updateVariationsPriorityURL: PropTypes.string.isRequired,
+	updateAssetListEntryAudienceEntryRelPrioritiesURL:
+		PropTypes.string.isRequired,
 	variations: PropTypes.array.isRequired,
 };
 

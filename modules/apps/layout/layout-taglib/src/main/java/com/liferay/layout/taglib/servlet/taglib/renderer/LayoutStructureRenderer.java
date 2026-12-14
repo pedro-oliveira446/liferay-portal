@@ -365,8 +365,7 @@ public class LayoutStructureRenderer {
 
 			jspWriter.write("</div>");
 
-			collectionStyledLayoutStructureItemIds.remove(
-				collectionStyledLayoutStructureItemIds.size() - 1);
+			collectionStyledLayoutStructureItemIds.removeLast();
 
 			return;
 		}
@@ -420,8 +419,7 @@ public class LayoutStructureRenderer {
 
 				jspWriter.write("</div>");
 
-				collectionStyledLayoutStructureItemIds.remove(
-					collectionStyledLayoutStructureItemIds.size() - 1);
+				collectionStyledLayoutStructureItemIds.removeLast();
 
 				return;
 			}
@@ -527,8 +525,7 @@ public class LayoutStructureRenderer {
 
 		jspWriter.write("</div>");
 
-		collectionStyledLayoutStructureItemIds.remove(
-			collectionStyledLayoutStructureItemIds.size() - 1);
+		collectionStyledLayoutStructureItemIds.removeLast();
 	}
 
 	private void _renderCollectionStyledLayoutStructureItem(
@@ -987,7 +984,7 @@ public class LayoutStructureRenderer {
 			}
 		}
 
-		jspWriter.write(message);
+		jspWriter.write(HtmlUtil.escape(message));
 
 		jspWriter.write("</div></div>");
 	}
@@ -1562,9 +1559,10 @@ public class LayoutStructureRenderer {
 		jspWriter.write(
 			"\"><input name=\"displayPage\" type=\"hidden\" value=\"");
 		jspWriter.write(
-			_renderLayoutStructureDisplayContext.
-				getFormStyledLayoutStructureItemSuccessMessageDisplayPage(
-					formStyledLayoutStructureItem));
+			HtmlUtil.escape(
+				_renderLayoutStructureDisplayContext.
+					getFormStyledLayoutStructureItemSuccessMessageDisplayPage(
+						formStyledLayoutStructureItem)));
 		jspWriter.write(
 			"\"><input name=\"formItemId\" type=\"hidden\" value=\"");
 		jspWriter.write(formStyledLayoutStructureItem.getItemId());

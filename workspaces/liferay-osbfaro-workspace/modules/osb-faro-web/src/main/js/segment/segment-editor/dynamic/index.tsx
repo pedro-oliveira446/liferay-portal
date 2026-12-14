@@ -476,8 +476,6 @@ class SegmentEditor extends React.Component<ISegmentEditorProps> {
 									/>
 
 									<Toolbar
-										channelId={channelId}
-										groupId={groupId}
 										id={id ?? ''}
 										onDeleteSegment={onDeleteSegment}
 										valid={isValid && hasChanges}
@@ -491,6 +489,8 @@ class SegmentEditor extends React.Component<ISegmentEditorProps> {
 												newCriteria
 											)
 										}
+										segmentCategory={segmentCategory}
+										segmentType={type}
 										sequential={!!sequential}
 									>
 										<BaseEditPage.Body>

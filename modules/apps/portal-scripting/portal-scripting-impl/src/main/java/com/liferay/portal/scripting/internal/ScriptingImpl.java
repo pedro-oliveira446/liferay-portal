@@ -39,16 +39,6 @@ import org.osgi.service.component.annotations.Deactivate;
 public class ScriptingImpl implements Scripting {
 
 	@Override
-	public ScriptingExecutor createScriptingExecutor(
-		String language, boolean executeInSeparateThread) {
-
-		ScriptingExecutor scriptingExecutor = _serviceTrackerMap.getService(
-			language);
-
-		return scriptingExecutor.newInstance(executeInSeparateThread);
-	}
-
-	@Override
 	public Map<String, Object> eval(
 			Set<String> allowedClasses, Map<String, Object> inputObjects,
 			Set<String> outputNames, String language, String script)
@@ -79,15 +69,6 @@ public class ScriptingImpl implements Scripting {
 					"Evaluated script in " + stopWatch.getTime() + " ms");
 			}
 		}
-	}
-
-	@Override
-	public void exec(
-			Set<String> allowedClasses, Map<String, Object> inputObjects,
-			String language, String script)
-		throws ScriptingException {
-
-		eval(allowedClasses, inputObjects, null, language, script);
 	}
 
 	@Override

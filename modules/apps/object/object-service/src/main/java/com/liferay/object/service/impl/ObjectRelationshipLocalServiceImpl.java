@@ -606,20 +606,6 @@ public class ObjectRelationshipLocalServiceImpl
 	}
 
 	@Override
-	public void deleteObjectRelationships(
-			long objectDefinitionId1, boolean reverse)
-		throws PortalException {
-
-		for (ObjectRelationship objectRelationship :
-				objectRelationshipPersistence.findByODI1_R(
-					objectDefinitionId1, reverse)) {
-
-			objectRelationshipLocalService.deleteObjectRelationship(
-				objectRelationship);
-		}
-	}
-
-	@Override
 	public ObjectRelationship fetchObjectRelationship(
 			long objectDefinitionId1, String name)
 		throws PortalException {
@@ -816,31 +802,16 @@ public class ObjectRelationshipLocalServiceImpl
 			long objectDefinitionId, String name)
 		throws PortalException {
 
-		List<ObjectRelationship> objectRelationships = dslQuery(
-			DSLQueryFactoryUtil.select(
-			).from(
-				ObjectRelationshipTable.INSTANCE
-			).where(
-				Predicate.withParentheses(
-					ObjectRelationshipTable.INSTANCE.objectDefinitionId1.eq(
-						objectDefinitionId
-					).or(
-						ObjectRelationshipTable.INSTANCE.objectDefinitionId2.eq(
-							objectDefinitionId)
-					)
-				).and(
-					ObjectRelationshipTable.INSTANCE.name.eq(name)
-				).and(
-					ObjectRelationshipTable.INSTANCE.reverse.eq(false)
-				)
-			));
+		ObjectRelationship objectRelationship =
+			fetchObjectRelationshipByObjectDefinitionId(
+				objectDefinitionId, name);
 
-		if (objectRelationships.isEmpty()) {
+		if (objectRelationship == null) {
 			throw new NoSuchObjectRelationshipException(
 				"No object relationship exists with the name " + name);
 		}
 
-		return objectRelationships.get(0);
+		return objectRelationship;
 	}
 
 	@Override
@@ -1044,7 +1015,10 @@ public class ObjectRelationshipLocalServiceImpl
 			objectRelationship.getObjectDefinitionId1());
 
 		if (objectRelationship.isReverse()) {
-			objectRelationship.setExternalReferenceCode(externalReferenceCode);
+			if (Validator.isNotNull(externalReferenceCode)) {
+				objectRelationship.setExternalReferenceCode(
+					externalReferenceCode);
+			}
 
 			return objectRelationshipPersistence.update(objectRelationship);
 		}
@@ -1791,7 +1765,10 @@ public class ObjectRelationshipLocalServiceImpl
 		String deletionType, Map<Locale, String> descriptionMap,
 		Map<Locale, String> labelMap, ObjectRelationship objectRelationship) {
 
-		objectRelationship.setExternalReferenceCode(externalReferenceCode);
+		if (Validator.isNotNull(externalReferenceCode)) {
+			objectRelationship.setExternalReferenceCode(externalReferenceCode);
+		}
+
 		objectRelationship.setParameterObjectFieldId(parameterObjectFieldId);
 		objectRelationship.setDeletionType(deletionType);
 		objectRelationship.setDescriptionMap(
@@ -1880,13 +1857,15 @@ public class ObjectRelationshipLocalServiceImpl
 		}
 
 		if (!Objects.equals(
-				type, ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+				type, ObjectRelationshipConstants.TYPE_ONE_TO_MANY) &&
+			!Objects.equals(
+				type, ObjectRelationshipConstants.TYPE_ONE_TO_ONE)) {
 
 			throw new ObjectRelationshipEdgeException(
-				"Object relationship must be one to many to be an edge of a " +
-					"root context",
-				"object-relationship-must-be-one-to-many-to-be-an-edge-of-a-" +
-					"root-context");
+				"Object relationship must have a relationship object field " +
+					"to be an edge of a root context",
+				"object-relationship-must-have-a-relationship-object-field-" +
+					"to-be-an-edge-of-a-root-context");
 		}
 
 		if (objectDefinition1.getObjectDefinitionId() ==

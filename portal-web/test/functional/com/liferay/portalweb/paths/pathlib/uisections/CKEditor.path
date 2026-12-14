@@ -295,21 +295,6 @@
 	<td></td>
 </tr>
 <tr>
-	<td>TOOLBAR_FORMATTING_STYLES_BUTTON</td>
-	<td>//span[contains(@class,'cke_combo__styles')]//a[contains(@class,'cke_combo_button')] | //div[contains(@class,'ck-heading-dropdown')]//button[contains(@class,'ck-dropdown__button')]</td>
-	<td></td>
-</tr>
-<tr>
-	<td>TOOLBAR_FORMATTING_STYLES_OPTION</td>
-	<td>//li[contains(@class,'cke_panel_listItem')]//a[@title='${key_formattingStyle}'] | //div[contains(@class,'ck-heading-dropdown')]//button[contains(@class,'ck-button')][.//span[contains(@class,'ck-button__label') and normalize-space(text())='${key_formattingStyle}']]</td>
-	<td></td>
-</tr>
-<tr>
-	<td>TOOLBAR_HYPERLINK_BUTTON</td>
-	<td>//a[contains(@class,'cke_button__link')] | //button[contains(@class,'ck-button')][.//span[contains(@class,'ck-button__label') and normalize-space(text())='Link']]</td>
-	<td></td>
-</tr>
-<tr>
 	<td>TOOLBAR_IMAGE_BUTTON</td>
 	<td>//button[contains(@class,'ck-button')][.//span[contains(@class,'ck-button__label') and normalize-space(text())='Image']] | //a[contains(@class,'cke_button') and contains(@class,'image')]</td>
 	<td></td>
@@ -332,11 +317,6 @@
 <tr>
 	<td>TOOLBAR_NUMBERED_LIST_BUTTON</td>
 	<td>//a[contains(@class,'cke_button__numberedlist')] | //button[contains(@class,'ck-button')][.//span[contains(@class,'ck-button__label') and normalize-space(text())='Numbered List']]</td>
-	<td></td>
-</tr>
-<tr>
-	<td>TOOLBAR_PREVIEW_BUTTON</td>
-	<td>//a[contains(@class,'cke_button') and contains(@class,'expand')]</td>
 	<td></td>
 </tr>
 <tr>
@@ -414,11 +394,6 @@
 <tr>
 	<td>CODE_PREVIEW_IFRAME</td>
 	<td>//*[contains(@class,'code_preview')]//iframe</td>
-	<td></td>
-</tr>
-<tr>
-	<td>SOURCE_CODE_DIALOG</td>
-	<td>//*[contains(@class,'cke_dialog_contents')]//*[contains(@class,'CodeMirror-wrap')]</td>
 	<td></td>
 </tr>
 

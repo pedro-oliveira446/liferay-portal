@@ -9,8 +9,10 @@ import com.liferay.asset.link.model.adapter.StagedAssetLink;
 import com.liferay.exportimport.configuration.ExportImportServiceConfiguration;
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.controller.PortletImportController;
+import com.liferay.exportimport.internal.lar.DeletionSystemEventImporter;
 import com.liferay.exportimport.internal.lar.GroupImporter;
 import com.liferay.exportimport.internal.lar.PortletLayoutListenerHelper;
+import com.liferay.exportimport.internal.util.GroupExportImportParameterUtil;
 import com.liferay.exportimport.internal.util.ManifestXMLFilePathUtil;
 import com.liferay.exportimport.kernel.controller.ExportImportController;
 import com.liferay.exportimport.kernel.controller.ImportController;
@@ -35,7 +37,6 @@ import com.liferay.exportimport.kernel.lifecycle.ExportImportLifecycleManager;
 import com.liferay.exportimport.kernel.lifecycle.constants.ExportImportLifecycleConstants;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.staging.Staging;
-import com.liferay.exportimport.lar.DeletionSystemEventImporter;
 import com.liferay.exportimport.lar.PermissionImporter;
 import com.liferay.exportimport.portlet.data.handler.provider.PortletDataHandlerProvider;
 import com.liferay.exportimport.portlet.element.handler.PortletElementHandler;
@@ -176,7 +177,12 @@ public class LayoutImportController implements ImportController {
 
 				populateDeletionStagedModelTypes(portletDataContext);
 
-				_deletionSystemEventImporter.importDeletionSystemEvents(
+				DeletionSystemEventImporter deletionSystemEventImporter =
+					new DeletionSystemEventImporter(
+						_portletDataHandlerProvider,
+						_portletElementHandlerFactory);
+
+				deletionSystemEventImporter.importDeletionSystemEvents(
 					portletDataContext);
 			}
 		}
@@ -943,6 +949,14 @@ public class LayoutImportController implements ImportController {
 				portletDataContext, groupElement);
 		}
 
+		if (permissions &&
+			GroupExportImportParameterUtil.isGroupScoped(portletDataContext)) {
+
+			portletDataContext.importPermissions(
+				Group.class, portletDataContext.getSourceGroupId(),
+				portletDataContext.getGroupId());
+		}
+
 		// Portlet layout listeners
 
 		PortletLayoutListenerHelper portletLayoutListenerHelper =
@@ -1098,9 +1112,6 @@ public class LayoutImportController implements ImportController {
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private DeletionSystemEventImporter _deletionSystemEventImporter;
 
 	@Reference
 	private ExportImportHelper _exportImportHelper;

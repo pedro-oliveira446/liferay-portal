@@ -8,7 +8,6 @@ package com.liferay.journal.exportimport.data.handler.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.asset.display.page.constants.AssetDisplayPageConstants;
 import com.liferay.asset.display.page.service.AssetDisplayPageEntryLocalService;
-import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFolder;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
@@ -48,7 +47,6 @@ import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.model.LayoutPageTemplateStructure;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServiceUtil;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
 import com.liferay.layout.page.template.test.util.DisplayPageTemplateTestUtil;
@@ -69,6 +67,7 @@ import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -570,6 +569,40 @@ public class JournalArticleStagedModelDataHandlerTest
 	}
 
 	@Test
+	@TestInfo("LPD-118779")
+	public void testExpiredArticleWithApprovedVersion() throws Exception {
+		JournalArticle article = JournalTestUtil.addArticle(
+			stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		_publishArticle(article);
+
+		JournalArticle latestArticle = JournalTestUtil.updateArticle(article);
+
+		_publishArticle(latestArticle);
+
+		latestArticle = JournalTestUtil.expireArticle(
+			stagingGroup.getGroupId(), latestArticle,
+			latestArticle.getVersion());
+
+		try {
+			ExportImportThreadLocal.setPortletStagingInProcess(true);
+
+			_publishArticle(latestArticle);
+		}
+		finally {
+			ExportImportThreadLocal.setPortletStagingInProcess(false);
+		}
+
+		JournalArticle liveArticle = _journalArticleLocalService.getArticle(
+			liveGroup.getGroupId(), article.getArticleId(),
+			article.getVersion());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, liveArticle.getStatus());
+	}
+
+	@Test
 	public void testExpiredArticleWithLastVersionDraftStatus()
 		throws Exception {
 
@@ -656,6 +689,56 @@ public class JournalArticleStagedModelDataHandlerTest
 			Assert.assertEquals(
 				WorkflowConstants.STATUS_EXPIRED,
 				importJournalArticle.getStatus());
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-118779")
+	public void testExpiredArticleWithoutApprovedVersion() throws Exception {
+		JournalArticle article = JournalTestUtil.addArticle(
+			stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		_publishArticle(article);
+
+		JournalArticle updatedArticle = JournalTestUtil.updateArticle(article);
+
+		_publishArticle(updatedArticle);
+
+		JournalArticle scheduledLiveArticle =
+			_journalArticleLocalService.getArticle(
+				liveGroup.getGroupId(), article.getArticleId(),
+				updatedArticle.getVersion());
+
+		scheduledLiveArticle.setStatus(WorkflowConstants.STATUS_SCHEDULED);
+
+		_journalArticleLocalService.updateJournalArticle(scheduledLiveArticle);
+
+		JournalTestUtil.updateArticle(updatedArticle);
+
+		JournalTestUtil.expireArticle(stagingGroup.getGroupId(), article);
+
+		try {
+			ExportImportThreadLocal.setPortletStagingInProcess(true);
+
+			_publishArticle(
+				_journalArticleLocalService.getLatestArticle(
+					stagingGroup.getGroupId(), article.getArticleId()));
+		}
+		finally {
+			ExportImportThreadLocal.setPortletStagingInProcess(false);
+		}
+
+		List<JournalArticle> liveArticles =
+			_journalArticleLocalService.getArticles(
+				liveGroup.getGroupId(), article.getArticleId());
+
+		Assert.assertEquals(liveArticles.toString(), 3, liveArticles.size());
+
+		for (JournalArticle liveArticle : liveArticles) {
+			Assert.assertEquals(
+				String.valueOf(liveArticle.getVersion()),
+				WorkflowConstants.STATUS_EXPIRED, liveArticle.getStatus());
 		}
 	}
 
@@ -1264,6 +1347,27 @@ public class JournalArticleStagedModelDataHandlerTest
 			article.getSmallImageURL(), importedArticle.getSmallImageURL());
 	}
 
+	private void _publishArticle(JournalArticle article) throws Exception {
+		initExport();
+
+		StagedModelDataHandlerUtil.exportStagedModel(
+			portletDataContext, article);
+
+		boolean portletImportInProcess =
+			ExportImportThreadLocal.isPortletImportInProcess();
+
+		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
+			ExportImportThreadLocal.setPortletImportInProcess(true);
+
+			StagedModelDataHandlerUtil.importStagedModel(
+				portletDataContext, readExportedStagedModel(article));
+		}
+		finally {
+			ExportImportThreadLocal.setPortletImportInProcess(
+				portletImportInProcess);
+		}
+	}
+
 	private void _validateDDMStructureId(
 			JournalArticle importedJournalArticle,
 			JournalArticle stagedJournalArticle)
@@ -1290,9 +1394,6 @@ public class JournalArticleStagedModelDataHandlerTest
 	private AssetDisplayPageEntryLocalService
 		_assetDisplayPageEntryLocalService;
 
-	@Inject
-	private AssetEntryLocalService _assetEntryLocalService;
-
 	@Inject(filter = "ddm.form.deserializer.type=json")
 	private DDMFormDeserializer _ddmFormDeserializer;
 
@@ -1313,10 +1414,6 @@ public class JournalArticleStagedModelDataHandlerTest
 
 	@Inject
 	private JournalArticleLocalService _journalArticleLocalService;
-
-	@Inject
-	private LayoutPageTemplateEntryLocalService
-		_layoutPageTemplateEntryLocalService;
 
 	@Inject
 	private LayoutPageTemplateStructureLocalService

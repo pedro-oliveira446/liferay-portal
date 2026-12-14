@@ -6,6 +6,7 @@
 package com.liferay.exportimport.internal.object.entry.contributor.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.batch.engine.test.util.BatchEngineTestUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.service.ObjectDefinitionLocalService;
@@ -50,8 +51,22 @@ public class RemoteInstanceObjectEntryValuesContributorTest {
 
 	@Before
 	public void setUp() throws Exception {
-		_objectDefinition = _objectDefinitionLocalService.getObjectDefinition(
+		_objectDefinition = _objectDefinitionLocalService.fetchObjectDefinition(
 			TestPropsValues.getCompanyId(), "RemoteInstance");
+
+		if (_objectDefinition == null) {
+			BatchEngineTestUtil.processBatchEngineUnits(
+				"com.liferay.exportimport.service",
+				RemoteInstanceObjectEntryValuesContributorTest.class,
+				new String[] {
+					".com.liferay.exportimport.internal.batch.01.object." +
+						"definition"
+				});
+
+			_objectDefinition =
+				_objectDefinitionLocalService.getObjectDefinition(
+					TestPropsValues.getCompanyId(), "RemoteInstance");
+		}
 	}
 
 	@Test
@@ -101,11 +116,12 @@ public class RemoteInstanceObjectEntryValuesContributorTest {
 
 		ObjectEntry objectEntry = _addObjectEntry(clientSecret);
 
-		String storedClientSecret = _getClientSecret(
+		String objectEntryValuesClientSecret = _getClientSecret(
 			objectEntry.getObjectEntryId());
 
-		Assert.assertNotEquals(clientSecret, storedClientSecret);
-		Assert.assertEquals(clientSecret, _decrypt(storedClientSecret));
+		Assert.assertNotEquals(clientSecret, objectEntryValuesClientSecret);
+		Assert.assertEquals(
+			clientSecret, _decrypt(objectEntryValuesClientSecret));
 
 		_objectEntryLocalService.deleteObjectEntry(objectEntry);
 	}
@@ -129,7 +145,7 @@ public class RemoteInstanceObjectEntryValuesContributorTest {
 		ObjectEntry objectEntry = _addObjectEntry(
 			RandomTestUtil.randomString());
 
-		String storedClientSecret = _getClientSecret(
+		String objectEntryValuesClientSecret = _getClientSecret(
 			objectEntry.getObjectEntryId());
 
 		_objectEntryLocalService.partialUpdateObjectEntry(
@@ -140,7 +156,7 @@ public class RemoteInstanceObjectEntryValuesContributorTest {
 			ServiceContextTestUtil.getServiceContext());
 
 		Assert.assertEquals(
-			storedClientSecret,
+			objectEntryValuesClientSecret,
 			_getClientSecret(objectEntry.getObjectEntryId()));
 
 		_objectEntryLocalService.deleteObjectEntry(objectEntry);
@@ -152,13 +168,13 @@ public class RemoteInstanceObjectEntryValuesContributorTest {
 		ObjectEntry objectEntry = _addObjectEntry(
 			RandomTestUtil.randomString());
 
-		String storedClientSecret = _getClientSecret(
+		String objectEntryValuesClientSecret = _getClientSecret(
 			objectEntry.getObjectEntryId());
 
-		_updateObjectEntry(objectEntry, storedClientSecret);
+		_updateObjectEntry(objectEntry, objectEntryValuesClientSecret);
 
 		Assert.assertEquals(
-			storedClientSecret,
+			objectEntryValuesClientSecret,
 			_getClientSecret(objectEntry.getObjectEntryId()));
 
 		_objectEntryLocalService.deleteObjectEntry(objectEntry);

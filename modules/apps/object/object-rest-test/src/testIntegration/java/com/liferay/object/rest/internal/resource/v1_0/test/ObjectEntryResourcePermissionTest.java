@@ -17,6 +17,7 @@ import com.liferay.object.model.ObjectAction;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectEntryFolder;
+import com.liferay.object.rest.test.util.ObjectEntryTestUtil;
 import com.liferay.object.service.ObjectActionLocalService;
 import com.liferay.object.service.ObjectEntryFolderLocalService;
 import com.liferay.petra.string.StringBundler;
@@ -46,6 +47,8 @@ import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.test.rule.FeatureFlag;
@@ -58,11 +61,14 @@ import com.liferay.sharing.model.SharingEntry;
 import com.liferay.sharing.security.permission.SharingEntryAction;
 import com.liferay.sharing.service.SharingEntryLocalService;
 
+import jakarta.ws.rs.core.HttpHeaders;
+
 import java.io.Serializable;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.Assert;
@@ -163,6 +169,45 @@ public class ObjectEntryResourcePermissionTest
 				Assert.assertFalse(actionsJSONObject3.isNull("updateBatch"));
 			}
 		);
+	}
+
+	@Test
+	public void testGetObjectEntriesPageWithSharedObjectEntries()
+		throws Exception {
+
+		ObjectDefinition objectDefinition = getObjectDefinition1();
+
+		ObjectEntry objectEntry1 = ObjectEntryTestUtil.addObjectEntry(
+			objectDefinition, OBJECT_FIELD_NAME_1,
+			RandomTestUtil.randomString());
+		ObjectEntry objectEntry2 = ObjectEntryTestUtil.addObjectEntry(
+			objectDefinition, OBJECT_FIELD_NAME_1,
+			RandomTestUtil.randomString());
+
+		String password = RandomTestUtil.randomString();
+
+		User user = addUser(
+			RandomTestUtil.randomString(UniqueStringRandomizerBumper.INSTANCE),
+			password);
+
+		_addSharingEntry(objectEntry1, user);
+		_addSharingEntry(objectEntry2, user);
+
+		Assert.assertEquals(
+			SetUtil.fromArray(
+				new long[] {
+					objectEntry1.getObjectEntryId(),
+					objectEntry2.getObjectEntryId()
+				}),
+			_getObjectEntryIds(objectDefinition, password, user));
+
+		objectEntryLocalService.expireObjectEntry(
+			TestPropsValues.getUserId(), objectEntry1.getObjectEntryId(),
+			ServiceContextTestUtil.getServiceContext());
+
+		Assert.assertEquals(
+			SetUtil.fromArray(new long[] {objectEntry2.getObjectEntryId()}),
+			_getObjectEntryIds(objectDefinition, password, user));
 	}
 
 	@Test
@@ -332,6 +377,101 @@ public class ObjectEntryResourcePermissionTest
 			objectDefinition, objectEntry, password, user);
 
 		Assert.assertFalse(actionsJSONObject.has("share"));
+	}
+
+	@Test
+	@TestInfo("LPD-117365")
+	public void testGetObjectEntryTranslation() throws Exception {
+
+		// With view permission
+
+		ObjectDefinition objectDefinition = getObjectDefinition4();
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		addResourcePermission(
+			ActionKeys.VIEW, objectDefinition.getClassName(), role);
+
+		String password = RandomTestUtil.randomString();
+
+		User user = addUser(
+			RandomTestUtil.randomString(UniqueStringRandomizerBumper.INSTANCE),
+			password);
+
+		roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		ObjectEntry objectEntry = getLocalizedObjectEntry();
+
+		Assert.assertEquals(
+			404,
+			_getObjectEntryTranslationHTTPCode(
+				getObjectDefinition1(), objectEntry.getObjectEntryId(),
+				password, user));
+
+		Assert.assertEquals(
+			404,
+			_getObjectEntryTranslationHTTPCode(
+				objectDefinition, RandomTestUtil.randomLong(), password, user));
+		Assert.assertEquals(
+			200,
+			_getObjectEntryTranslationHTTPCode(
+				objectDefinition, objectEntry.getObjectEntryId(), password,
+				user));
+
+		// Without view permission
+
+		roleLocalService.deleteUserRole(user.getUserId(), role.getRoleId());
+
+		Assert.assertEquals(
+			404,
+			_getObjectEntryTranslationHTTPCode(
+				objectDefinition, objectEntry.getObjectEntryId(), password,
+				user));
+	}
+
+	@Test
+	@TestInfo("LPD-117365")
+	public void testGetObjectEntryTranslationLanguage() throws Exception {
+
+		// With view permission
+
+		ObjectDefinition objectDefinition = getObjectDefinition4();
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		addResourcePermission(
+			ActionKeys.VIEW, objectDefinition.getClassName(), role);
+
+		String password = RandomTestUtil.randomString();
+
+		User user = addUser(
+			RandomTestUtil.randomString(UniqueStringRandomizerBumper.INSTANCE),
+			password);
+
+		roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		ObjectEntry objectEntry = getLocalizedObjectEntry();
+
+		assertNotFound(
+			JSONFactoryUtil.createJSONObject(
+				_getObjectEntryTranslationLanguageString(
+					getObjectDefinition1(), objectEntry.getObjectEntryId(),
+					password, user)));
+		Assert.assertEquals(
+			_getObjectEntryTranslationLanguageString(
+				objectDefinition, objectEntry.getObjectEntryId(),
+				PropsValues.DEFAULT_ADMIN_PASSWORD, TestPropsValues.getUser()),
+			_getObjectEntryTranslationLanguageString(
+				objectDefinition, objectEntry.getObjectEntryId(), password,
+				user));
+
+		// Without view permission
+
+		roleLocalService.deleteUserRole(user.getUserId(), role.getRoleId());
+
+		assertNotFound(
+			JSONFactoryUtil.createJSONObject(
+				_getObjectEntryTranslationLanguageString(
+					objectDefinition, objectEntry.getObjectEntryId(), password,
+					user)));
 	}
 
 	@Test
@@ -771,6 +911,17 @@ public class ObjectEntryResourcePermissionTest
 			RandomTestUtil.randomString(), serviceContext);
 	}
 
+	private void _addSharingEntry(ObjectEntry objectEntry, User user)
+		throws Exception {
+
+		_sharingEntryLocalService.addSharingEntry(
+			null, TestPropsValues.getUserId(), 0, 0, user.getUserId(),
+			classNameLocalService.getClassNameId(
+				objectEntry.getModelClassName()),
+			objectEntry.getObjectEntryId(), objectEntry.getGroupId(), false,
+			List.of(SharingEntryAction.VIEW), null, new ServiceContext());
+	}
+
 	private void _assertPermissions(
 			JSONArray expectedPermissionsJSONArray, JSONObject jsonObject)
 		throws Exception {
@@ -915,6 +1066,97 @@ public class ObjectEntryResourcePermissionTest
 
 				atomicReference.set(jsonObject.getJSONObject("actions"));
 			}
+		);
+
+		return atomicReference.get();
+	}
+
+	private Set<Long> _getObjectEntryIds(
+			ObjectDefinition objectDefinition, String password, User user)
+		throws Exception {
+
+		AtomicReference<JSONObject> atomicReference = new AtomicReference<>();
+
+		HTTPTestUtil.customize(
+		).withCredentials(
+			user.getEmailAddress(), password
+		).apply(
+			() -> {
+				Assert.assertEquals(
+					200,
+					HTTPTestUtil.invokeToHttpCode(
+						null, objectDefinition.getRESTContextPath(),
+						Http.Method.GET));
+
+				atomicReference.set(
+					HTTPTestUtil.invokeToJSONObject(
+						null, objectDefinition.getRESTContextPath(),
+						Http.Method.GET));
+			}
+		);
+
+		JSONObject jsonObject = atomicReference.get();
+
+		JSONArray itemsJSONArray = jsonObject.getJSONArray("items");
+
+		long[] objectEntryIds = new long[itemsJSONArray.length()];
+
+		for (int i = 0; i < itemsJSONArray.length(); i++) {
+			JSONObject itemJSONObject = itemsJSONArray.getJSONObject(i);
+
+			objectEntryIds[i] = itemJSONObject.getLong("id");
+		}
+
+		return SetUtil.fromArray(objectEntryIds);
+	}
+
+	private int _getObjectEntryTranslationHTTPCode(
+			ObjectDefinition objectDefinition, long objectEntryId,
+			String password, User user)
+		throws Exception {
+
+		AtomicReference<Integer> atomicReference = new AtomicReference<>();
+
+		HTTPTestUtil.customize(
+		).withCredentials(
+			user.getEmailAddress(), password
+		).apply(
+			() -> atomicReference.set(
+				HTTPTestUtil.invokeToHttpCode(
+					null,
+					StringBundler.concat(
+						objectDefinition.getRESTContextPath(), StringPool.SLASH,
+						objectEntryId, "/translations?sourceLanguageId=en_US&",
+						"targetLanguageIds=es_ES"),
+					Http.Method.GET))
+		);
+
+		return atomicReference.get();
+	}
+
+	private String _getObjectEntryTranslationLanguageString(
+			ObjectDefinition objectDefinition, long objectEntryId,
+			String password, User user)
+		throws Exception {
+
+		AtomicReference<String> atomicReference = new AtomicReference<>();
+
+		HTTPTestUtil.customize(
+		).withCredentials(
+			user.getEmailAddress(), password
+		).apply(
+			() -> atomicReference.set(
+				HTTPTestUtil.invokeToString(
+					null,
+					StringBundler.concat(
+						objectDefinition.getRESTContextPath(), StringPool.SLASH,
+						objectEntryId,
+						"/translations/en_US?targetLanguageId=es_ES"),
+					HashMapBuilder.put(
+						HttpHeaders.ACCEPT,
+						"application/json, application/xliff+xml"
+					).build(),
+					Http.Method.GET))
 		);
 
 		return atomicReference.get();

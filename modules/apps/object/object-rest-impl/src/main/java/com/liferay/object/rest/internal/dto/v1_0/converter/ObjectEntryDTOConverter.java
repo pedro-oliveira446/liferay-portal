@@ -16,6 +16,7 @@ import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.entry.folder.subscription.util.ObjectEntryFolderSubscriptionUtil;
 import com.liferay.object.entry.util.ObjectEntryDTOConverterUtil;
 import com.liferay.object.entry.util.ObjectEntryValuesUtil;
 import com.liferay.object.field.business.type.ObjectFieldBusinessType;
@@ -37,6 +38,7 @@ import com.liferay.object.rest.dto.v1_0.CollaboratorBrief;
 import com.liferay.object.rest.dto.v1_0.ObjectDefinitionBrief;
 import com.liferay.object.rest.dto.v1_0.ObjectEntry;
 import com.liferay.object.rest.dto.v1_0.Status;
+import com.liferay.object.rest.dto.v1_0.SubscribedObjectEntryFolderBrief;
 import com.liferay.object.rest.dto.v1_0.SystemProperties;
 import com.liferay.object.rest.dto.v1_0.TaxonomyCategoryBrief;
 import com.liferay.object.rest.dto.v1_0.Version;
@@ -417,15 +419,42 @@ public class ObjectEntryDTOConverter
 						(com.liferay.object.model.ObjectEntry)
 							serviceBuilderObjectEntry.clone();
 
-				clonedServiceBuilderObjectEntry.setValues(
-					(Map<String, Serializable>)properties.get("properties"));
+				Map<String, Serializable> values =
+					(Map<String, Serializable>)properties.get("properties");
 
-				return _toProperties(
+				clonedServiceBuilderObjectEntry.setValues(values);
+
+				Map<String, Object> objectEntryProperties = _toProperties(
 					dtoConverterContext,
 					_objectDefinitionLocalService.getObjectDefinition(
 						clonedServiceBuilderObjectEntry.
 							getObjectDefinitionId()),
 					clonedServiceBuilderObjectEntry);
+
+				if (!FeatureFlagManagerUtil.isEnabled(
+						objectDefinition.getCompanyId(), "LPD-116183") ||
+					!objectDefinition.isRootNode()) {
+
+					return objectEntryProperties;
+				}
+
+				for (ObjectRelationship objectRelationship :
+						_objectRelationshipLocalService.getObjectRelationships(
+							objectDefinition.getObjectDefinitionId(), true)) {
+
+					if (!objectEntryProperties.containsKey(
+							objectRelationship.getName()) ||
+						!values.containsKey(objectRelationship.getName())) {
+
+						continue;
+					}
+
+					objectEntryProperties.put(
+						objectRelationship.getName(),
+						values.get(objectRelationship.getName()));
+				}
+
+				return objectEntryProperties;
 			});
 		objectEntry.setRemovedBy(
 			() -> {
@@ -1343,9 +1372,8 @@ public class ObjectEntryDTOConverter
 				long primaryKey = GetterUtil.getLong(serializable);
 
 				ObjectRelationship objectRelationship =
-					_objectRelationshipLocalService.
-						fetchObjectRelationshipByObjectFieldId2(
-							objectField.getObjectFieldId());
+					objectFieldBag.getObjectRelationship(
+						objectField.getObjectFieldId());
 
 				if ((primaryKey == 0) && objectRelationship.isEdge()) {
 					continue;
@@ -1442,6 +1470,20 @@ public class ObjectEntryDTOConverter
 		};
 	}
 
+	private SubscribedObjectEntryFolderBrief
+		_toSubscribedObjectEntryFolderBrief(
+			ObjectEntryFolder objectEntryFolder) {
+
+		return new SubscribedObjectEntryFolderBrief() {
+			{
+				setExternalReferenceCode(
+					objectEntryFolder::getExternalReferenceCode);
+				setId(objectEntryFolder::getObjectEntryFolderId);
+				setTitle(objectEntryFolder::getName);
+			}
+		};
+	}
+
 	private SystemProperties _toSystemProperties(
 			long groupId, Locale locale, ObjectDefinition objectDefinition,
 			long objectEntryId,
@@ -1464,11 +1506,25 @@ public class ObjectEntryDTOConverter
 				_classNameLocalService.getClassNameId(
 					objectDefinition.getClassName()),
 				objectEntryId));
+		ObjectEntryFolder nestedSubscribedObjectEntryFolder =
+			NestedFieldsSupplier.supply(
+				"systemProperties.subscribedObjectEntryFolderBrief",
+				nestedField -> {
+					if (!objectDefinition.isEnableObjectEntrySubscription()) {
+						return null;
+					}
+
+					return ObjectEntryFolderSubscriptionUtil.
+						fetchSubscribedObjectEntryFolder(
+							serviceBuilderObjectEntry.getObjectEntryFolderId(),
+							userId);
+				});
 
 		if (!objectDefinition.isEnableObjectEntryVersioning() &&
 			(group == null) && (nestedComments == null) &&
 			(nestedObjectDefinitionBrief == null) &&
-			(nestedSharingEntry == null)) {
+			(nestedSharingEntry == null) &&
+			(nestedSubscribedObjectEntryFolder == null)) {
 
 			return null;
 		}
@@ -1492,6 +1548,15 @@ public class ObjectEntryDTOConverter
 						}
 
 						return Scope.of(groupId, locale);
+					});
+				setSubscribedObjectEntryFolderBrief(
+					() -> {
+						if (nestedSubscribedObjectEntryFolder == null) {
+							return null;
+						}
+
+						return _toSubscribedObjectEntryFolderBrief(
+							nestedSubscribedObjectEntryFolder);
 					});
 				setVersion(
 					() -> {

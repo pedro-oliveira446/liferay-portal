@@ -16,12 +16,10 @@ import com.liferay.portal.kernel.audit.AuditException;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRouterUtil;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
-import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
@@ -227,9 +225,9 @@ public class EmailOTPBrowserMFAChecker implements BrowserMFAChecker {
 		String alias = emailAddress.substring(0, emailAddress.indexOf('@'));
 
 		int maskLength = Math.max(
-			(int)Math.ceil(alias.length() / 2.0), Math.min(3, alias.length()));
+			Math.ceilDiv(alias.length(), 2), Math.min(3, alias.length()));
 
-		int startIndex = (int)Math.ceil((alias.length() - maskLength) / 2.0);
+		int startIndex = Math.ceilDiv(alias.length() - maskLength, 2);
 
 		int endIndex = startIndex + maskLength;
 
@@ -507,14 +505,6 @@ public class EmailOTPBrowserMFAChecker implements BrowserMFAChecker {
 
 		private void _setVerificationResult(
 			AuditMessage auditMessage, String outcome) {
-
-			long companyId = auditMessage.getCompanyId();
-
-			if ((companyId == CompanyConstants.SYSTEM) ||
-				!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-96921")) {
-
-				return;
-			}
 
 			JSONObject additionalInfoJSONObject =
 				auditMessage.getAdditionalInfo();

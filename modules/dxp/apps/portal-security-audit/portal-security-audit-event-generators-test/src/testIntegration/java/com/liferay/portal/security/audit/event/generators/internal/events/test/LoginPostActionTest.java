@@ -135,13 +135,13 @@ public class LoginPostActionTest {
 		MockHttpServletRequest mockHttpServletRequest =
 			new MockHttpServletRequest();
 
-		mockHttpServletRequest.setAttribute(
-			WebKeys.COMPANY_ID, TestPropsValues.getCompanyId());
-		mockHttpServletRequest.setAttribute(WebKeys.USER, _user);
-
 		HttpSession httpSession = mockHttpServletRequest.getSession();
 
 		httpSession.setAttribute(WebKeys.USER_ID, _user.getUserId());
+
+		mockHttpServletRequest.setAttribute(
+			WebKeys.COMPANY_ID, TestPropsValues.getCompanyId());
+		mockHttpServletRequest.setAttribute(WebKeys.USER, _user);
 
 		return mockHttpServletRequest;
 	}
@@ -302,18 +302,13 @@ public class LoginPostActionTest {
 	}
 
 	private void _testRunSetsResourceAction() throws Exception {
-		try (SafeCloseable safeCloseable =
-				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
-					true, "LPD-96921")) {
+		_run(_createMockHttpServletRequest());
 
-			_run(_createMockHttpServletRequest());
+		AuditMessage auditMessage = _fetchAuditMessage(EventTypes.LOGIN);
 
-			AuditMessage auditMessage = _fetchAuditMessage(EventTypes.LOGIN);
-
-			Assert.assertEquals(
-				"instance.user.login", auditMessage.getResourceAction());
-			Assert.assertEquals("user", auditMessage.getResourceType());
-		}
+		Assert.assertEquals(
+			"instance.user.login", auditMessage.getResourceAction());
+		Assert.assertEquals("user", auditMessage.getResourceType());
 	}
 
 	private void _testRunSetsUserAccountEntryIds() throws Exception {
@@ -347,12 +342,17 @@ public class LoginPostActionTest {
 				userAccountEntryIds);
 		}
 
-		_run(_createMockHttpServletRequest());
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, "LPD-113659")) {
 
-		AuditMessage auditMessage = _fetchAuditMessage(EventTypes.LOGIN);
+			_run(_createMockHttpServletRequest());
 
-		Assert.assertArrayEquals(
-			new long[0], auditMessage.getUserAccountEntryIds());
+			AuditMessage auditMessage = _fetchAuditMessage(EventTypes.LOGIN);
+
+			Assert.assertArrayEquals(
+				new long[0], auditMessage.getUserAccountEntryIds());
+		}
 	}
 
 	@DeleteAfterTestRun

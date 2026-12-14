@@ -12,6 +12,7 @@ import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
 import com.liferay.change.tracking.web.internal.security.permission.resource.CTCollectionPermission;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.lang.SafeCloseable;
@@ -66,7 +67,7 @@ public class CTDisplayRendererRegistryImpl
 		long ctCollectionId, CTSQLModeThreadLocal.CTSQLMode ctSQLMode,
 		long modelClassNameId, long modelClassPK) {
 
-		ClassName className = _classNameLocalService.fetchByClassNameId(
+		ClassName className = _classNameLocalService.fetchClassName(
 			modelClassNameId);
 
 		if (className == null) {
@@ -113,7 +114,7 @@ public class CTDisplayRendererRegistryImpl
 		long ctCollectionId, CTSQLModeThreadLocal.CTSQLMode ctSQLMode,
 		long modelClassNameId, Set<Long> primaryKeys) {
 
-		ClassName className = _classNameLocalService.fetchByClassNameId(
+		ClassName className = _classNameLocalService.fetchClassName(
 			modelClassNameId);
 
 		if (className == null) {
@@ -498,7 +499,7 @@ public class CTDisplayRendererRegistryImpl
 
 	@Activate
 	protected void activate(BundleContext bundleContext) {
-		_ctDisplayServiceTrackerMap =
+		_ctDisplayServiceTrackerMap = _activationScope.add(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, CTDisplayRenderer.class, null,
 				(serviceReference, emitter) -> {
@@ -510,9 +511,9 @@ public class CTDisplayRendererRegistryImpl
 					emitter.emit(modelClass.getName());
 
 					bundleContext.ungetService(serviceReference);
-				});
+				}));
 
-		_ctServiceServiceTrackerMap =
+		_ctServiceServiceTrackerMap = _activationScope.add(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, CTService.class, null,
 				(serviceReference, emitter) -> {
@@ -524,21 +525,20 @@ public class CTDisplayRendererRegistryImpl
 					emitter.emit(modelClass.getName());
 
 					bundleContext.ungetService(serviceReference);
-				});
+				}));
 
 		_defaultCTDisplayRenderer = new CTModelDisplayRendererAdapter<>(this);
 	}
 
 	@Deactivate
 	protected void deactivate() {
-		_ctDisplayServiceTrackerMap.close();
-		_ctServiceServiceTrackerMap.close();
+		_activationScope.close();
 	}
 
 	private <T extends BaseModel<T>> CTDisplayRenderer<T> _getCTDisplayRenderer(
 		long modelClassNameId) {
 
-		ClassName className = _classNameLocalService.fetchByClassNameId(
+		ClassName className = _classNameLocalService.fetchClassName(
 			modelClassNameId);
 
 		if (className == null) {
@@ -551,6 +551,8 @@ public class CTDisplayRendererRegistryImpl
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		CTDisplayRendererRegistryImpl.class);
+
+	private final ActivationScope _activationScope = new ActivationScope();
 
 	@Reference
 	private ClassNameLocalService _classNameLocalService;

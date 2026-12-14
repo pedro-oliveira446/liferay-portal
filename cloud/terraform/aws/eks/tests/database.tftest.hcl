@@ -1,5 +1,4 @@
 mock_provider "aws" {}
-mock_provider "kubernetes" {}
 mock_provider "time" {}
 override_data {
 	target=data.aws_availability_zones.available
@@ -11,6 +10,12 @@ override_data {
 	target=data.aws_caller_identity.current
 	values={
 		account_id="123456789012"
+	}
+}
+override_data {
+	target=data.aws_partition.current
+	values={
+		partition="aws"
 	}
 }
 override_module {
@@ -41,6 +46,15 @@ run "setup_database_engine" {
 		]
 	}
 }
+run "should_fail_database_changed" {
+	command=plan
+	expect_failures=[
+		terraform_data.database_engine,
+	]
+	variables {
+		database_engine="mysql"
+	}
+}
 run "should_not_accept_empty_database_engine" {
 	command=plan
 	expect_failures=[var.database_engine]
@@ -52,7 +66,7 @@ run "should_not_accept_unsupported_database_engine" {
 	command=plan
 	expect_failures=[var.database_engine]
 	variables {
-		database_engine="mysql"
+		database_engine="hypersonic"
 	}
 }
 run "should_pass_database_unchanged" {
